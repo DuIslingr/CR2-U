@@ -130,6 +130,11 @@ std::vector<std::string> dataPlaces() {
 #ifdef SDL_PLATFORM_ANDROID
     if (const char* ext = SDL_GetAndroidExternalStoragePath()) add(ext);
 #else
+    // (RecompLauncher on a PC: its {data} - RECOMPLAUNCHER_DATA, the profile folder - first, the game folder the
+    // setup copies the game into; the release's own folder after it; no other)
+    const char* launcher = SDL_getenv("RECOMPLAUNCHER_DATA");
+    const bool underLauncher = launcher && *launcher;
+    if (underLauncher) add(Viewer::profileFolder());
     const char* basePath = SDL_GetBasePath();
     const std::string base = basePath ? basePath : "";
 #ifdef SDL_PLATFORM_LINUX
@@ -144,8 +149,9 @@ std::vector<std::string> dataPlaces() {
     if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) add(docs);
 #endif
     add(base);
+    if (underLauncher) return out;
     if (char* cwd = SDL_GetCurrentDirectory()) add(cwd), SDL_free(cwd);
-    if (char* pref = SDL_GetPrefPath("DuIslingr", "CR2-U")) add(pref), SDL_free(pref); // (the profile folder: an .ipa the first start unpacked there)
+    add(Viewer::profileFolder()); // (the profile folder: an .ipa the first start unpacked there)
 #endif
     return out;
 }
@@ -170,9 +176,7 @@ static void startUiText() {
 }
 // settings.ini's data= set (the setup's), its other lines kept
 void storeData(const std::string& path) {
-    char* dir = SDL_GetPrefPath("DuIslingr", "CR2-U");
-    const std::string file = (dir ? std::string(dir) : std::string()) + "settings.ini";
-    SDL_free(dir);
+    const std::string file = Viewer::profileFolder() + "settings.ini";
     size_t size = 0;
     char* text = static_cast<char*>(SDL_LoadFile(file.c_str(), &size));
     std::string all = text ? std::string(text, size) : std::string(), out;
@@ -189,9 +193,7 @@ void storeData(const std::string& path) {
 // settings.ini's data= - a copy the first start's setup was given (an Android or Vita copy, read where it is)
 std::string storedData() {
     std::string out;
-    char* dir = SDL_GetPrefPath("DuIslingr", "CR2-U");
-    const std::string path = (dir ? std::string(dir) : std::string()) + "settings.ini";
-    SDL_free(dir);
+    const std::string path = Viewer::profileFolder() + "settings.ini";
     size_t size = 0;
     if (char* text = static_cast<char*>(SDL_LoadFile(path.c_str(), &size))) {
         const std::string all(text, size);
@@ -838,12 +840,17 @@ int main(int argc, char** argv) {
     bool fanTextArg = false;    // --fan-text: the game's text the fan translation's
     int fps = 60;         // --fps: the frame rate the window aims at (0: as fast as the display shows them)
     float yaw = 30, pitch = 15, startTime = 0;
+    std::string gameArg; // --game <copy> (or --game=<copy>): the game from its title screen, played from that copy
+    bool prepareArg = false; // --prepare [--game <copy>]: the first start's setup without windows (setup.hpp's runPrepare)
     // no arguments (a double-click, Android's launcher): the game, from its title screen
     if (argc <= 1) titleScreen = true;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const char* next = i + 1 < argc ? argv[i + 1] : nullptr;
         if (a == "--data" && next) data = next, ++i;
+        else if (a == "--game" && next) gameArg = next, ++i;
+        else if (a.compare(0, 7, "--game=") == 0) gameArg = a.substr(7);
+        else if (a == "--prepare") prepareArg = true;
         else if (a == "--model" && next) model = next, ++i;
         else if (a == "--capture" && next) capture = next, ++i;
         else if (a == "--anim" && next) animName = next, ++i;
@@ -932,6 +939,25 @@ int main(int argc, char** argv) {
         else if (a == "--translation" && next) translationArg = next, ++i; // (a fan translation's folder, not translation/'s: #11)
         else if (a == "--fan-text") fanTextArg = true; // (the game in it: tests, captures)
     }
+    if (!gameArg.empty() && !prepareArg) data = gameArg, titleScreen = true;
+#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+    if (prepareArg) { // the setup step (RecompLauncher's): the copy into the game folder - its {data} - without a window
+        startUiText();
+        const std::vector<std::string> places = dataPlaces();
+        auto haveCopy = [&] { // (an .xapk / .apks copied in: unpacked here, not on the first start)
+            for (const std::string& place : places)
+                cr2::unpackAndroidBundles(place + "android", [](const std::string& what, double f) {
+                    static Uint64 last = 0;
+                    if (f < 1 && SDL_GetTicks() - last < 500) return;
+                    last = SDL_GetTicks();
+                    std::printf("progress %.3f Unpacking %s\n", std::clamp(f, 0.0, 1.0), what.c_str());
+                    std::fflush(stdout);
+                });
+            return !cr2::resolveArchive(cr2::defaultArchive(places)).empty();
+        };
+        return cr2::runPrepare(cr2SetupGame(), gameArg, places.empty() ? Viewer::profileFolder() : places.front(), Viewer::profileFolder(), haveCopy);
+    }
+#endif
 #if !defined(SDL_PLATFORM_ANDROID)
     // the log, also into cr2view.log in the profile folder (the last start's kept as cr2view.prev.log): the Windows
     // build has no console, so a report can come with it - an iPhone's in its Documents, to be seen in the Files
@@ -1031,7 +1057,7 @@ int main(int argc, char** argv) {
         if (!searched.empty()) // (the folders made, to be seen over USB - an iPhone's in the Files app)
             for (const char* f : {"ios", "android", "vita"}) SDL_CreateDirectory((searched.front() + f).c_str());
 #else
-        if (char* pref = SDL_GetPrefPath("DuIslingr", "CR2-U")) profile = pref, SDL_free(pref); // (a phone's game folder is always its own - an iPhone's Documents: no other)
+        profile = Viewer::profileFolder(); // (a phone's game folder is always its own - an iPhone's Documents: no other)
 #endif
         cr2::SetupResult got;
         if (!cr2::runSetup(setup, searched.empty() ? profile : searched.front(), profile, got)) return 0;
@@ -1278,7 +1304,10 @@ int main(int argc, char** argv) {
     // (the Vulkan pipelines compiled in earlier runs: the profile's, as the settings are kept - not
     // a capture's or an export's; CR2_PIPELINE_CACHE names another file, "" none)
     if (const char* pc = SDL_getenv("CR2_PIPELINE_CACHE")) cr2::setPipelineCacheFile(pc);
-    else if (v.settingsPersist) cr2::setPipelineCacheFile(Viewer::savePath("vulkan-pipelines.bin"));
+    else if (const char* rl = SDL_getenv("RECOMPLAUNCHER_DATA"); v.settingsPersist && rl && *rl) { // (RecompLauncher's: in {data}/cache, which its backups leave out)
+        SDL_CreateDirectory(Viewer::savePath("cache").c_str());
+        cr2::setPipelineCacheFile(Viewer::savePath("cache/vulkan-pipelines.bin"));
+    } else if (v.settingsPersist) cr2::setPipelineCacheFile(Viewer::savePath("vulkan-pipelines.bin"));
     std::unique_ptr<cr2::RenderDevice> dev;
     SDL_Window* win = nullptr;
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)

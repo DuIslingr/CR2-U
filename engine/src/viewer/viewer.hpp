@@ -1649,6 +1649,9 @@ struct Viewer {
     float saveCloseAt = -1, saveCloseFrom = 0;
     bool saveOpening() const { return uiClock - saveStart < 6 * cr2::EventRuntime::kTick; }
     bool saveFailed = false;
+    // the profile folder (saves, settings.ini, the log; ending in a slash): RECOMPLAUNCHER_DATA when RecompLauncher
+    // starts the game on a PC (all it writes kept in the launcher's folder for it), else SDL's pref path
+    static std::string profileFolder();
     static std::string savePath(const char* file = "save1.txt");
     // the scripts' saves (Cr3Save, FieldScript::onSave): the game's as the field's Save does, the
     // continue data (each area's entry - cont.txt, which --continue takes first), that emptied -

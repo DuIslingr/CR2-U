@@ -1,5 +1,7 @@
 # CR2-U - Chaos Rings II, native
 
+<a href="https://recomplauncher.com/game/cr2-u"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 CR2-U is a from-scratch native port of *Chaos Rings II* (Square Enix / Media.Vision, 2012) for
 Windows, macOS, Linux and Android. It plays the whole game, from the title screen to the staff
 roll, using the files from **your own copy**: nothing of the game is included.
@@ -94,6 +96,13 @@ Saves and `settings.ini` go to your profile folder, not the game folder:
 
 It holds CR2-U's save (`save1.txt`), the continue data (`cont.txt`) and, with Vulkan,
 `vulkan-pipelines.bin` (a shader cache that makes later starts quicker; safe to delete).
+
+**RecompLauncher:** started from it, the port keeps everything in the game's `recompdata` folder
+(`RECOMPLAUNCHER_DATA`) instead: the profile folder's files, and the game folder's (your copy,
+`font/`, `translation/`, `textures/`, `models/`), the shader cache in its `cache/`. Its setup step
+is `cr2view --prepare --game=<your copy>`: the first start's setup without a window, printing
+`progress` lines. `--game <your copy>` alone plays from that copy, as `--data` does, from the title
+screen.
 
 **Vita saves:** on the title screen, open Options, then the Graphics list, and choose **Import
 Vita Saves** (or press I in the options). Pick the folder of your decrypted saves. Existing saves

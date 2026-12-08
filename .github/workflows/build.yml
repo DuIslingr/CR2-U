@@ -102,6 +102,7 @@ jobs:
         run: |
           wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x linuxdeploy
+          mkdir -p AppDir && cp recomplauncher.json AppDir/  # (RecompLauncher's file: at the AppImage's root)
           ./linuxdeploy --appdir AppDir -e build/cr2view -d packaging/linux/chaosrings2.desktop -i packaging/linux/chaosrings2.png --exclude-library "libvulkan.so*" --output appimage  # (the loader: the system's, with its drivers)
           # (an AppImage runs on the oldest supported LTS too: nothing in it may need a newer glibc than 22.04's 2.35)
           need=$(find AppDir/usr -type f \( -name '*.so*' -o -path '*/bin/*' \) -exec objdump -T {} + 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
@@ -149,6 +150,7 @@ jobs:
           cp docs/VITA_SAVES.md dist/docs/
           n="${{ github.event.repository.name }}"
           cp -R packaging/folders/. dist/  # (the game folder's ios/, android/, vita/, textures/: each with what goes in it)
+          cp recomplauncher.json dist/  # (RecompLauncher's file: at the top of each download, beside the program)
           case "$RUNNER_OS" in
             Linux) mv dist/*.AppImage "upload/$n-x86_64.AppImage"; tar -czf "upload/$n-linux-x86_64.tar.gz" -C dist . ;;
             Windows) 7z a -tzip -bso0 "upload/$n-windows-x64.zip" ./dist/* ;;

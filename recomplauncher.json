@@ -6,7 +6,7 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your copy: the iPad 2.1.0 .ipa, the Android 2.1.2 APK and OBB (or .xapk), or the Vita game (PCSG00498)",
+      "label": "Your copy: the iPad 2.1.0 .ipa, the Android 2.1.2 APK and OBB (or .xapk), or the Vita game (PCSG00498), also as a .zip, .rar, .7z or .vpk",
       "help": "Android: pick the APK or the OBB, with the other beside it. Vita: the installed game's folder, Vita3K's folder, or a NoNpDrm dump (its folder, or a .zip, .rar, .7z or .vpk).",
       "formats": [
         { "type": "file", "extensions": ["ipa", "apk", "obb", "xapk", "apks", "zip", "rar", "7z", "vpk"] },

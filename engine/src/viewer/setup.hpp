@@ -79,6 +79,16 @@ bool installDroppedPatch(const SetupGame& game, const std::string& folder, bool 
 // whether CRU_SETUP_ANSWERS answers it (a test's run: no windows)
 bool setupScripted();
 
+// The setup without windows (cr2view --prepare --game=<copy>, RecompLauncher's setup step; a PC's): the copy
+// told apart by what it is (an .ipa or its .app; an APK, OBB, .xapk or .apks, or their folder; a Vita folder or
+// a dump's .zip / .rar / .7z / .vpk) and runSetup's button for it answered, into `folder` (`fallback` as
+// runSetup's). Its progress as `progress <0-1> <text>` lines on stdout; a copy that isn't the game:
+// `wrong-input game <why>`. Already set up - `haveCopy` and <folder>/cr2-setup.done, written once the copy
+// is in place - or a copy there with none given: done at once. One run at a time (<folder>/cr2-prepare.lock,
+// held while it runs); what one cut short left half made is removed first. Returns the exit code
+int runPrepare(const SetupGame& game, const std::string& copy, const std::string& folder, const std::string& fallback,
+               const std::function<bool()>& haveCopy);
+
 // A progress window for a long step outside the setup (an Android bundle - .xapk, .apks - unpacked on
 // the first start): called with the item in course and 0 .. 1 of the whole, it opens at the first call
 // (SDL's video started if it isn't) and closes when the last copy of the function goes. Under

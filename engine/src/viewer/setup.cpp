@@ -32,6 +32,13 @@
 #if defined(CR_HAVE_ZLIB) || defined(CR2_HAVE_ZLIB)
 #include <zlib.h>
 #endif
+#if defined(_WIN32)
+#include <windows.h> // (runPrepare's lock)
+#elif !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 namespace cr2 {
 
@@ -185,6 +192,8 @@ std::string gb(double bytes) {
 struct Script {
     bool on = false;
     std::vector<std::string> left;
+    bool prepare = false; // (runPrepare's: the progress as `progress <0-1> <text>` lines on stdout)
+    std::string told;     // (what it told last: runPrepare's reason)
 };
 Script& script() {
     static Script s = [] {
@@ -285,7 +294,7 @@ int ask(const SetupGame& g, const std::string& text, const std::vector<std::pair
     return hit;
 }
 void tell(const SetupGame& g, const std::string& text) {
-    if (script().on) return (void)SDL_Log("setup tells: %s", text.c_str());
+    if (script().on) return script().told = text, (void)SDL_Log("setup tells: %s", text.c_str());
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, g.title, text.c_str(), nullptr);
 }
 
@@ -402,6 +411,7 @@ struct Progress {
     Progress(const char* title, const std::string& what) : label(what) {
         if (script().on) { // (a test's: no window)
             SDL_Log("setup: %s", what.c_str());
+            if (script().prepare) show(0, true);
             return;
         }
         if (SDL_CreateWindowAndRenderer(title, 520, 120, 0, &win, &r)) show(0, true);
@@ -411,6 +421,14 @@ struct Progress {
         if (win) SDL_DestroyWindow(win);
     }
     void show(double f, bool now = false) {
+        if (script().prepare) { // (runPrepare's: a line now and then)
+            const Uint64 t = SDL_GetTicks();
+            if (!now && t - last < 500) return;
+            last = t;
+            std::printf("progress %.3f %s\n", std::clamp(f, 0.0, 1.0), label.c_str());
+            std::fflush(stdout);
+            return;
+        }
         if (!r) return;
         const Uint64 t = SDL_GetTicks();
         if (!now && t - last < 50) return;
@@ -1725,5 +1743,147 @@ bool installDroppedPatch(const SetupGame& g, const std::string& folder, bool qui
     if (video) SDL_QuitSubSystem(SDL_INIT_VIDEO);
     return any;
 }
+
+#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+namespace {
+// runPrepare's lock: a file the system holds for this process alone and lets go of when it ends, however it
+// ends (a cancelled step's process is ended: no clean-up runs). Taken: no other step runs
+struct StepLock {
+#ifdef _WIN32
+    HANDLE h = INVALID_HANDLE_VALUE;
+    bool take(const std::string& path) {
+        h = CreateFileW(fsPath(path).wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        return h != INVALID_HANDLE_VALUE;
+    }
+    ~StepLock() {
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    }
+#else
+    int fd = -1;
+    bool take(const std::string& path) {
+        fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        return fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0;
+    }
+    ~StepLock() {
+        if (fd >= 0) close(fd);
+    }
+#endif
+};
+// what a step cut short left half made in the game folder: the picks' .picked/, the copies' <name>.part, vita/.unpack/
+void removeLeftovers(const std::string& root) {
+    if (isDir(root + ".picked")) removeTree(root + ".picked/");
+    for (const char* kind : {"ios", "android", "vita", "translation"}) {
+        const std::string dir = root + kind + "/";
+        int count = 0;
+        char** names = SDL_GlobDirectory(dir.c_str(), "*", 0, &count);
+        for (int k = 0; names && k < count; ++k) {
+            const std::string n = names[k], p = dir + n;
+            if (!endsWith(n, ".part") && n != ".unpack") continue;
+            if (isDir(p)) removeTree(withSlash(p));
+            else SDL_RemovePath(p.c_str());
+        }
+        SDL_free(names);
+    }
+}
+// the files of an Android release in a folder (the OBB, the APKs, an .xapk or .apks)
+std::string androidIn(const std::string& dir) {
+    std::string files;
+    int count = 0;
+    char** names = SDL_GlobDirectory(dir.c_str(), "*", SDL_GLOB_CASEINSENSITIVE, &count);
+    for (int k = 0; names && k < count; ++k) {
+        std::string low = names[k];
+        for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (endsWith(low, ".obb") || endsWith(low, ".apk") || endsWith(low, ".apks") || endsWith(low, ".xapk"))
+            files += (files.empty() ? "" : "|") + withSlash(dir) + names[k];
+    }
+    SDL_free(names);
+    return files;
+}
+// the .app in a folder: itself, or one in it or in its Payload/ ("" none)
+std::string appIn(const std::string& dir) {
+    const std::string d = withSlash(dir);
+    if (endsWith(d.substr(0, d.size() - 1), ".app")) return d;
+    for (const std::string& in : {d, d + "Payload/"}) {
+        int count = 0;
+        char** names = SDL_GlobDirectory(in.c_str(), "*.app", SDL_GLOB_CASEINSENSITIVE, &count);
+        const std::string app = names && count > 0 ? in + names[0] + "/" : std::string();
+        SDL_free(names);
+        if (!app.empty() && isDir(app)) return app;
+    }
+    return {};
+}
+// a file in a folder, for the iOS button's pick ("a file in its unpacked .app")
+std::string fileIn(const std::string& dir) {
+    int count = 0;
+    char** names = SDL_GlobDirectory(dir.c_str(), "*", 0, &count);
+    std::string file;
+    for (int k = 0; names && k < count && file.empty(); ++k)
+        if (!isDir(dir + names[k])) file = dir + names[k];
+    SDL_free(names);
+    return file;
+}
+} // namespace
+
+int runPrepare(const SetupGame& g, const std::string& copy, const std::string& folder, const std::string& fallback,
+               const std::function<bool()>& haveCopy) {
+    const std::string root = withSlash(folder), done = root + "cr2-setup.done";
+    SDL_CreateDirectory(root.c_str());
+    StepLock lock;
+    if (!lock.take(root + "cr2-prepare.lock")) {
+        std::printf("Another setup of %s is running in %s, or the folder can't be written. Wait for it to end, then set up again.\n", g.title, root.c_str());
+        return 1;
+    }
+    removeLeftovers(root); // (the lock was free: no step runs - a cancelled one's half-made copy goes)
+    if (exists(done) && haveCopy()) return std::printf("progress 1 Already set up\n"), 0;
+    SDL_RemovePath(done.c_str()); // (written again once the copy is in place)
+    auto finished = [&] {
+        if (std::FILE* f = std::fopen(done.c_str(), "wb")) std::fputs((copy + "\n").c_str(), f), std::fclose(f);
+        std::printf("progress 1 Ready to play\n");
+        return 0;
+    };
+    if (copy.empty()) {
+        if (haveCopy()) return finished(); // (put in its folder by hand)
+        std::printf("No copy of %s was given: choose your iPad .ipa, your Android APK and OBB (or .xapk), or your Vita game.\n", g.title);
+        return 1;
+    }
+    // the copy told apart by what it is, then the setup's own button for it, answered: 1 iOS, 2 Android, 3 Vita
+    // (on a PC with archives: 1 a folder, 2 an archive) - and the path
+    std::vector<std::string> answers;
+    std::string low = copy;
+    for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+    std::string at = copy;
+    if (!isDir(at) && !exists(at)) return std::printf("wrong-input game %s can't be found.\n", copy.c_str()), 1;
+    if (!isDir(at)) {
+        if (endsWith(low, ".ipa")) answers = {"1", copy};
+        else if (endsWith(low, ".apk") || endsWith(low, ".obb") || endsWith(low, ".apks") || endsWith(low, ".xapk")) answers = {"2", copy};
+        else if (endsWith(low, ".zip") && kindName(g, copy, 0) == std::string(*g.package ? g.package : "game") + ".apks") answers = {"2", copy};
+        else if (endsWith(low, ".zip") && endsWith(kindName(g, copy, 0), ".ipa")) answers = {"1", copy};
+        else if (endsWith(low, ".zip") || endsWith(low, ".rar") || endsWith(low, ".7z") || endsWith(low, ".vpk")) {
+            if (!kArchives) return std::printf("wrong-input game This build can't unpack %s: unpack it, then choose its folder.\n", baseName(copy).c_str()), 1;
+            answers = {"3", "2", copy};
+        } else at = parentOf(copy); // (a file in the game's folder: that folder)
+    }
+    if (answers.empty()) {
+        const std::string dir = withSlash(at);
+        if (const std::string app = appIn(dir); !app.empty() && !fileIn(app).empty()) answers = {"1", fileIn(app)};
+        else if (const std::string files = androidIn(dir); !files.empty()) answers = {"2", files};
+        else if (kArchives) answers = {"3", "1", dir};
+        else answers = {"3", dir};
+    }
+    Script& s = script();
+    s.on = s.prepare = true;
+    s.left = answers;
+    std::printf("progress 0 Setting up %s from %s\n", g.title, baseName(copy).c_str());
+    std::fflush(stdout);
+    SetupResult out;
+    if (runSetup(g, root, fallback, out) && haveCopy()) return finished();
+    std::string why = s.told.empty() ? "That isn't " + std::string(g.title) + "'s iPad, Android or Vita release." : s.told;
+    for (char& c : why)
+        if (c == '\n' || c == '\r') c = ' ';
+    if (lastFailed() == Failed::CantBeWritten) std::printf("%s\n", why.c_str()); // (the folder's, not the copy's)
+    else std::printf("wrong-input game %s\n", why.c_str());
+    return 1;
+}
+#endif
 
 } // namespace cr2

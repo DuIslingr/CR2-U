@@ -1,0 +1,171 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Chaos Rings II",
+  "repo": "DuIslingr/CR2-U",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your copy: the iPad 2.1.0 .ipa, the Android 2.1.2 APK and OBB (or .xapk), or the Vita game (PCSG00498)",
+      "help": "Android: pick the APK or the OBB, with the other beside it. Vita: the installed game's folder, Vita3K's folder, or a NoNpDrm dump (its folder, or a .zip, .rar, .7z or .vpk).",
+      "formats": [
+        { "type": "file", "extensions": ["ipa", "apk", "obb", "xapk", "apks", "zip", "rar", "7z", "vpk"] },
+        { "type": "folder" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["cr2view.exe", "cr2view.app", "CR2-U-x86_64.AppImage", "cr2view"]
+  },
+  "prepare": {
+    "program": ["cr2view.exe", "cr2view.app", "CR2-U-x86_64.AppImage", "cr2view"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Copying your game into its folder",
+    "done": ["{data}/cr2-setup.done"],
+    "keeps_copy": true
+  },
+  "saves": ["{data}/save1.txt", "{data}/cont.txt", "{data}/system.txt", "{data}/settings.ini"],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/settings.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "display", "label": "Display", "group": "Display",
+      "choices": [
+        { "label": "Window", "set": { "display": "0" } },
+        { "label": "Fullscreen", "set": { "display": "1" } },
+        { "label": "Borderless", "set": { "display": "2" } }
+      ],
+      "defaults": { "display": "0" }
+    },
+    {
+      "id": "resolution", "label": "Resolution", "group": "Display",
+      "help": "The size of the frames it draws. Window size follows the window.",
+      "choices": [
+        { "label": "Window size", "set": { "resolution": "0" } },
+        { "label": "1280x720", "set": { "resolution": "1" } },
+        { "label": "1600x900", "set": { "resolution": "2" } },
+        { "label": "1920x1080", "set": { "resolution": "3" } },
+        { "label": "2560x1440", "set": { "resolution": "4" } },
+        { "label": "3200x1800", "set": { "resolution": "5" } },
+        { "label": "3840x2160", "set": { "resolution": "6" } }
+      ],
+      "defaults": { "resolution": "0" }
+    },
+    {
+      "id": "vsync", "label": "VSync", "group": "Display",
+      "choices": [
+        { "label": "On", "set": { "vsync": "1" } },
+        { "label": "Off", "set": { "vsync": "0" } }
+      ],
+      "defaults": { "vsync": "1" }
+    },
+    {
+      "id": "fps", "label": "Frame Rate", "group": "Display",
+      "help": "The most frames it draws a second. The game itself runs at 20 updates a second either way.",
+      "choices": [
+        { "label": "30", "set": { "fps": "30" } },
+        { "label": "60", "set": { "fps": "60" } },
+        { "label": "120", "set": { "fps": "120" } },
+        { "label": "144", "set": { "fps": "144" } },
+        { "label": "165", "set": { "fps": "165" } },
+        { "label": "240", "set": { "fps": "240" } },
+        { "label": "Unlimited", "set": { "fps": "0" } }
+      ],
+      "defaults": { "fps": "60" }
+    },
+    {
+      "id": "renderer", "label": "Renderer", "group": "Graphics",
+      "help": "Vulkan falls back to OpenGL by itself when it can't start.",
+      "choices": [
+        { "label": "Vulkan", "set": { "renderer": "0" } },
+        { "label": "OpenGL", "set": { "renderer": "1" } }
+      ],
+      "defaults": { "renderer": "0" }
+    },
+    {
+      "id": "upscaler", "label": "Upscaler", "group": "Graphics",
+      "help": "FSR 4 needs AMD's files in the fsr4 folder and an AMD RX 6000 or later; without them it uses FSR 3.1.",
+      "choices": [
+        { "label": "Off", "set": { "upscaler": "0" } },
+        { "label": "FSR 3.1", "set": { "upscaler": "1" } },
+        { "label": "FSR 4", "set": { "upscaler": "4" } }
+      ],
+      "defaults": { "upscaler": "0" }
+    },
+    {
+      "id": "quality", "label": "Upscaler Quality", "group": "Graphics",
+      "help": "How much smaller than the output it renders, with an upscaler on.",
+      "choices": [
+        { "label": "Native", "set": { "quality": "0" } },
+        { "label": "Quality", "set": { "quality": "1" } },
+        { "label": "Balanced", "set": { "quality": "2" } },
+        { "label": "Performance", "set": { "quality": "3" } },
+        { "label": "Ultra Performance", "set": { "quality": "4" } }
+      ],
+      "defaults": { "quality": "1" }
+    },
+    {
+      "id": "msaa", "label": "Anti-aliasing (MSAA)", "group": "Graphics",
+      "help": "Vulkan only, and none while an upscaler is on.",
+      "choices": [
+        { "label": "Off", "set": { "msaa": "1" } },
+        { "label": "2x", "set": { "msaa": "2" } },
+        { "label": "4x", "set": { "msaa": "4" } },
+        { "label": "8x", "set": { "msaa": "8" } }
+      ],
+      "defaults": { "msaa": "1" }
+    },
+    {
+      "id": "pad_swap", "label": "Confirm Button", "group": "Controls",
+      "help": "Which button confirms on a controller. The Vita's is circle (B on an Xbox pad).",
+      "choices": [
+        { "label": "Circle / B, as the Vita", "set": { "pad_swap": "0" } },
+        { "label": "Cross / A", "set": { "pad_swap": "1" } }
+      ],
+      "defaults": { "pad_swap": "0" }
+    },
+    {
+      "id": "field_speed", "label": "Field Speed", "group": "Gameplay",
+      "help": "How fast the field runs while you walk it.",
+      "choices": [
+        { "label": "1x", "set": { "field_speed": "1" } },
+        { "label": "2x", "set": { "field_speed": "2" } },
+        { "label": "3x", "set": { "field_speed": "3" } },
+        { "label": "4x", "set": { "field_speed": "4" } },
+        { "label": "5x", "set": { "field_speed": "5" } }
+      ],
+      "defaults": { "field_speed": "1" }
+    },
+    {
+      "id": "battle_speed", "label": "Battle Speed", "group": "Gameplay",
+      "choices": [
+        { "label": "1x", "set": { "battle_speed": "1" } },
+        { "label": "2x", "set": { "battle_speed": "2" } },
+        { "label": "3x", "set": { "battle_speed": "3" } },
+        { "label": "4x", "set": { "battle_speed": "4" } },
+        { "label": "5x", "set": { "battle_speed": "5" } }
+      ],
+      "defaults": { "battle_speed": "1" }
+    }
+  ],
+  "folders": {
+    "game": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}" }]
+  },
+  "actions": [
+    { "id": "data", "label": "Open Game Folder", "help": "Your copy, saves, settings and log, and font, translation, textures and models for your own additions.", "open": "game" }
+  ],
+  "exit_codes": {
+    "2": "It couldn't find your copy of the game. Set it up again on the game's page."
+  },
+  "system": {
+    "windows": { "version": "10" },
+    "linux": { "glibc": "2.35" },
+    "macos": { "version": "11" }
+  }
+}

@@ -1550,11 +1550,23 @@ void Viewer::drawOptions(const Mat4& view, const Mat4& proj, int w, int h) {
     } else if (saveImport.state == vitaimport::Session::Picking) tapRects.clear();
     (void)proj;
 }
-std::string Viewer::savePath(const char* file) {
+std::string Viewer::profileFolder() {
+#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+    if (const char* data = SDL_getenv("RECOMPLAUNCHER_DATA"); data && *data) { // (RecompLauncher's {data}, which it makes)
+        std::string p = data;
+        if (p.back() != '/' && p.back() != '\\') p += '/';
+        SDL_CreateDirectory(p.c_str());
+        return p;
+    }
+#endif
     char* dir = SDL_GetPrefPath("DuIslingr", "CR2-U");
-    std::string p = dir ? std::string(dir) + file : std::string("cr2u-") + file;
+    std::string p = dir ? dir : "";
     SDL_free(dir);
     return p;
+}
+std::string Viewer::savePath(const char* file) {
+    const std::string dir = profileFolder();
+    return !dir.empty() ? dir + file : std::string("cr2u-") + file;
 }
 void Viewer::scriptSave(int kind) {
     if (!scriptSaves) return;

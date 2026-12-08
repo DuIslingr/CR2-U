@@ -1,5 +1,7 @@
 # CR2-U - Chaos Rings II, native
 
+<a href="https://recomplauncher.com/game/cr2-u"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 CR2-U is a from-scratch native port of *Chaos Rings II* (Square Enix / Media.Vision, 2012) for
 Windows, macOS, Linux and Android. It plays the whole game, from the title screen to the staff
 roll, using the files from **your own copy**: nothing of the game is included.

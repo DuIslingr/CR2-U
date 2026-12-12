@@ -1653,9 +1653,26 @@ struct Viewer {
     float saveCloseAt = -1, saveCloseFrom = 0;
     bool saveOpening() const { return uiClock - saveStart < 6 * cr2::EventRuntime::kTick; }
     bool saveFailed = false;
-    // the profile folder (saves, settings.ini, the log; ending in a slash): RECOMPLAUNCHER_DATA when RecompLauncher
-    // starts the game on a PC (all it writes kept in the launcher's folder for it), else SDL's pref path
+    // the profile folder (saves, settings.ini, the log; ending in a slash), chosen at its first use: RECOMPLAUNCHER_DATA
+    // when RecompLauncher starts the game on a PC (all it writes kept in the launcher's folder for it); else --user-dir's;
+    // else - portable, r/decomps' standard - user/ beside the program (beside a macOS .app) where it can be written, its
+    // first start copying the earlier per-user install's files; else (--per-user, an AppImage's or a system install's
+    // read-only folder, a phone) SDL's pref path
     static std::string profileFolder();
+    // the command line's choice, before the first profileFolder(): 0 portable where it can be, 1 --portable, 2 --per-user,
+    // 3 --user-dir `dir`
+    static void setProfileChoice(int choice, const std::string& dir = {});
+    // one settings.ini line (key=value) onto the settings: false where it isn't one (loadSettings's, --set's)
+    bool applySettingLine(const std::string& line, bool* kindSeen = nullptr);
+    // --set's keys and their lines as the run began (noteRunOnlySettings): while a setting is still that, settings.ini
+    // keeps its own line for it when it's written - changed in Options, the new one is saved
+    std::map<std::string, std::string> runOnlySettings;
+    void noteRunOnlySettings();
+    std::string settingsLines() const;
+    // SDL's pref path (DuIslingr/CR2-U); `make` false: where it is, without making it ("" unknown)
+    static std::string perUserFolder(bool make);
+    // user/ beside the program ("" none: a macOS .app in /Applications)
+    static std::string portableFolder();
     static std::string savePath(const char* file = "save1.txt");
     // the scripts' saves (Cr3Save, FieldScript::onSave): the game's as the field's Save does, the
     // continue data (each area's entry - cont.txt, which --continue takes first), that emptied -

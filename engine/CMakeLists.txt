@@ -545,6 +545,8 @@ if(NOT ANDROID AND NOT IOS)
     set_tests_properties(viewer-prepare-bad-copy PROPERTIES
         ENVIRONMENT "RECOMPLAUNCHER_DATA=${CMAKE_CURRENT_BINARY_DIR}/prepare-test/data;SDL_AUDIO_DRIVER=dummy"
         PASS_REGULAR_EXPRESSION "wrong-input game fake.ipa")
+    add_test(NAME viewer-set-settings COMMAND cr2view --selftest-set-settings) # (--set: this run's alone, unless changed in Options)
+    set_tests_properties(viewer-set-settings PROPERTIES ENVIRONMENT "RECOMPLAUNCHER_DATA=${CMAKE_CURRENT_BINARY_DIR}/set-settings-test")
     add_executable(atomic-file-tests tools/atomic_file_test.cpp)
     target_include_directories(atomic-file-tests PRIVATE src)
     target_link_libraries(atomic-file-tests PRIVATE SDL3::SDL3)

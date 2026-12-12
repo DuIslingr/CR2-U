@@ -152,6 +152,11 @@ std::vector<std::string> dataPlaces() {
     if (underLauncher) return out;
     if (char* cwd = SDL_GetCurrentDirectory()) add(cwd), SDL_free(cwd);
     add(Viewer::profileFolder()); // (the profile folder: an .ipa the first start unpacked there)
+    // (the per-user folder too when the profile is another - portable: an earlier install's copy unpacked there)
+    if (const std::string perUser = Viewer::perUserFolder(false); !perUser.empty()) {
+        std::error_code ec;
+        if (std::filesystem::is_directory(std::filesystem::u8path(perUser), ec)) add(perUser);
+    }
 #endif
     return out;
 }
@@ -173,6 +178,48 @@ static void startUiText() {
     if (want.empty() || want == "auto") want = uitext::systemLanguage();
     if (!uitext::setLanguage(want)) uitext::setLanguage("en");
     SDL_Log("interface text: %s", uitext::language().c_str());
+}
+// --help: the player's flags (r/decomps' standards: a flag for everything a launcher may want), then the developer's said to exist
+static void printPlayerHelp() {
+    std::printf(
+        "Chaos Rings II (CR2-U) - plays your own copy of the game.\n"
+        "Started with none of these, it plays from the title screen; the first start sets your copy up.\n"
+        "\n"
+        "Your copy:\n"
+        "  --game <copy>, --game=<copy>  play from that copy: the iPad .ipa (or its .app), the Android APK + OBB\n"
+        "                                (or .xapk / .apks), or the Vita game's folder or dump (or its .zip / .rar / .7z / .vpk)\n"
+        "  --data <archive or folder>    play from that game archive (CRDB.ios.mvgl, the OBB, CRDB.psp2.mvgl) or a folder holding one\n"
+        "  --prepare [--game <copy>]     set the copy up without a window, then end (for launchers): `progress <0-1> <text>`\n"
+        "                                lines; exit code 0 set up (or already), 1 setup failed (the folder can't be written,\n"
+        "                                another setup running), 2 bad arguments (no copy given and none there, or a pick that\n"
+        "                                isn't the game: a `wrong-input game` line), 3 cancelled\n"
+        "\n"
+        "Where saves, settings.ini and the log go:\n"
+        "  (default)              user/ beside the program, where it can be written - portable: deleting the game's\n"
+        "                         folder removes them (its first start copies an earlier per-user install's saves);\n"
+        "                         else the per-user folder\n"
+        "  --portable             user/ beside the program\n"
+        "  --per-user             the per-user folder (Linux ~/.local/share/DuIslingr/CR2-U, Windows\n"
+        "                         %%APPDATA%%\\DuIslingr\\CR2-U, macOS ~/Library/Application Support/DuIslingr/CR2-U)\n"
+        "  --user-dir <folder>    that folder\n"
+        "  (RECOMPLAUNCHER_DATA, set by RecompLauncher, goes over all of these)\n"
+        "\n"
+        "The window (this session's; Options' Display is the saved one):\n"
+        "  --windowed, --fullscreen, --borderless\n"
+        "  --width <px>, --height <px>, --size <w>x<h>\n"
+        "\n"
+        "Settings (Options'; given, they go over settings.ini):\n"
+        "  --renderer vulkan|opengl   --fps <n> (0: as the display takes)   --resolution <w>x<h>\n"
+        "  --upscaler off|fsr3|fsr4|dlss|metalfx   --quality native|quality|balanced|performance|ultra   --sharpness 0..1\n"
+        "  --field-speed 1..5   --battle-speed 1..5   --hd-textures | --no-hd-textures   --hd-models   --smooth-models 0|2|3\n"
+        "  --translation <folder>   --fan-text   --font <file>   --mute\n"
+        "  --set <key>=<value>        any settings.ini setting for this run (not saved unless changed in Options): display=0|1|2, vsync=0|1,\n"
+        "                             msaa=1|2|4|8, anisotropy=1..16, sharp_textures=0|1, pad_swap=0|1, ui_lang=<code>, ...\n"
+        "\n"
+        "  --help                     this\n"
+        "\n"
+        "The developer's flags (the viewer, captures, tests: --model, --field, --event, --battle, --capture, --explore, ...)\n"
+        "are listed at the top of engine/src/viewer/main.cpp.\n");
 }
 // settings.ini's data= set (the setup's), its other lines kept
 void storeData(const std::string& path) {
@@ -240,6 +287,47 @@ int inputCancelViewerSelfTest() {
     }
     SDL_Quit();
     std::printf("viewer input cancellation: %d problems\n", problems);
+    return problems ? 1 : 0;
+}
+
+// --set key=value (r/decomps' standards: any settings.ini setting for one run): a settings.ini written with this run's
+// values left out - the file's own kept -, unless the player changed that setting in Options since; an unknown key
+// refused. In the profile folder ctest gives it (RECOMPLAUNCHER_DATA: the build's own folder)
+int setSettingsSelfTest() {
+    int problems = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        if (!ok) ++problems, std::printf("--set FAILED: %s\n", what.c_str());
+    };
+    const std::string file = Viewer::savePath(Viewer::settingsFile());
+    auto lineOf = [&](const std::string& key) {
+        std::string found;
+        if (std::FILE* f = std::fopen(file.c_str(), "rb")) {
+            char line[256];
+            while (std::fgets(line, sizeof line, f))
+                if (std::strncmp(line, (key + "=").c_str(), key.size() + 1) == 0) found.assign(line, std::strcspn(line, "\r\n"));
+            std::fclose(f);
+        }
+        return found;
+    };
+    if (std::FILE* f = std::fopen(file.c_str(), "wb")) std::fputs("vsync=1\nmsaa=1\nfps=60\n", f), std::fclose(f);
+    Viewer v;
+    v.settingsPersist = true;
+    v.loadSettings();
+    for (const char* set : {"vsync=0", "msaa=4"}) {
+        check(v.applySettingLine(set), std::string(set) + " taken");
+        v.runOnlySettings[std::string(set).substr(0, std::string(set).find('='))];
+    }
+    check(!v.applySettingLine("bogus=1") && !v.applySettingLine("vsync"), "an unknown key, or no value, refused");
+    v.noteRunOnlySettings();
+    check(!v.settings.vsync && v.settings.msaa == 4, "this run's values in use");
+    v.settings.fps = 120; // (another setting changed in Options: saved)
+    v.saveSettings();
+    check(lineOf("vsync") == "vsync=1" && lineOf("msaa") == "msaa=1", "--set's values not saved (" + lineOf("vsync") + ", " + lineOf("msaa") + ")");
+    check(lineOf("fps") == "fps=120", "a setting changed in Options saved (" + lineOf("fps") + ")");
+    v.settings.msaa = 8; // (a --set one changed in Options: saved now)
+    v.saveSettings();
+    check(lineOf("msaa") == "msaa=8" && lineOf("vsync") == "vsync=1", "a --set setting changed in Options saved (" + lineOf("msaa") + ")");
+    std::printf("--set: %s\n", problems ? "FAILED" : "ok");
     return problems ? 1 : 0;
 }
 
@@ -825,6 +913,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "--selftest-lifecycle-clock") == 0) return lifecycleClockViewerSelfTest();
     if (argc > 1 && std::strcmp(argv[1], "--selftest-input-cancel") == 0) return inputCancelViewerSelfTest();
     if (argc > 1 && std::strcmp(argv[1], "--selftest-pad-controls") == 0) return padControlsSelfTest();
+    if (argc > 1 && std::strcmp(argv[1], "--selftest-set-settings") == 0) return setSettingsSelfTest();
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     std::string data, model, capture, animName, renderer = "vulkan", lights = "d0101c", fieldName, at = "defaultPos", binary;
     float walkX = 0, walkY = 0, walkSeconds = 0; // --walk: the field's character runs first (captures)
@@ -871,12 +960,31 @@ int main(int argc, char** argv) {
     float yaw = 30, pitch = 15, startTime = 0;
     std::string gameArg; // --game <copy> (or --game=<copy>): the game from its title screen, played from that copy
     bool prepareArg = false; // --prepare [--game <copy>]: the first start's setup without windows (setup.hpp's runPrepare)
+    // the player's own flags (r/decomps' standards - printPlayerHelp): with them alone it's still the game from its title
+    int displayArg = -1;             // --windowed / --fullscreen / --borderless: this session's display (F11's: not saved)
+    int widthArg = 0, heightArg = 0; // --width / --height: the window's
+    int profileArg = 0;              // --portable 1, --per-user 2, --user-dir 3 (Viewer::setProfileChoice)
+    std::string userDirArg;
+    std::vector<std::string> setArgs; // --set key=value: a settings.ini setting for this run (not saved)
+    bool helpArg = false;
+    int playerArgs = 0; // (how many of argv are those)
     // no arguments (a double-click, Android's launcher): the game, from its title screen
     if (argc <= 1) titleScreen = true;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const char* next = i + 1 < argc ? argv[i + 1] : nullptr;
-        if (a == "--data" && next) data = next, ++i;
+        if (a == "--help" || a == "-h" || a == "-?") helpArg = true, ++playerArgs;
+        else if (a == "--portable") profileArg = 1, ++playerArgs;
+        else if (a == "--per-user") profileArg = 2, ++playerArgs;
+        else if (a == "--user-dir" && next) profileArg = 3, userDirArg = next, ++i, playerArgs += 2;
+        else if (a == "--windowed") displayArg = 0, ++playerArgs;
+        else if (a == "--fullscreen") displayArg = 1, ++playerArgs;
+        else if (a == "--borderless") displayArg = 2, ++playerArgs;
+        else if (a == "--width" && next) widthArg = std::max(std::atoi(next), 0), ++i, playerArgs += 2;
+        else if (a == "--height" && next) heightArg = std::max(std::atoi(next), 0), ++i, playerArgs += 2;
+        else if (a == "--set" && next) setArgs.push_back(next), ++i, playerArgs += 2;
+        else if (a.compare(0, 6, "--set=") == 0) setArgs.push_back(a.substr(6)), ++playerArgs;
+        else if (a == "--data" && next) data = next, ++i;
         else if (a == "--game" && next) gameArg = next, ++i;
         else if (a.compare(0, 7, "--game=") == 0) gameArg = a.substr(7);
         else if (a == "--prepare") prepareArg = true;
@@ -968,6 +1076,9 @@ int main(int argc, char** argv) {
         else if (a == "--translation" && next) translationArg = next, ++i; // (a fan translation's folder, not translation/'s: #11)
         else if (a == "--fan-text") fanTextArg = true; // (the game in it: tests, captures)
     }
+    if (helpArg) return printPlayerHelp(), 0;
+    if (argc > 1 && playerArgs == argc - 1) titleScreen = true; // (a launcher's flags alone: still the game)
+    Viewer::setProfileChoice(profileArg, userDirArg); // (before the profile folder's first use)
     if (!gameArg.empty() && !prepareArg) data = gameArg, titleScreen = true;
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
     if (prepareArg) { // the setup step (RecompLauncher's): the copy into the game folder - its {data} - without a window
@@ -1143,6 +1254,15 @@ int main(int argc, char** argv) {
         if (capture.empty() && !exportTextures && !exportModels && exploreDir.empty()) {
             v.settingsPersist = true;
             v.loadSettings();
+            for (const std::string& set : setArgs) { // --set key=value: over settings.ini's, this run's alone
+                const size_t eq = set.find('=');
+                const std::string key = set.substr(0, eq);
+                if (eq == std::string::npos || !v.applySettingLine(set)) {
+                    std::fprintf(stderr, "--set %s: not a setting (settings.ini's key=value: display=1, vsync=0, msaa=4, ...)\n", set.c_str());
+                    return 2;
+                }
+                v.runOnlySettings[key];
+            }
             if (!given("--page")) page = 0; // (played: a page and a yes / no wait for the player, as the game's - --page n turns them by themselves)
             if (!given("--renderer")) renderer = s.renderer ? "opengl" : "vulkan";
             if (!given("--fps")) fps = s.fps;
@@ -1163,6 +1283,7 @@ int main(int argc, char** argv) {
             if (kQualities[k].ratio == upscale.ratio) s.quality = int(k);
         s.sharpness = int(std::lround(upscale.sharpness * 100.0f));
         s.hdTextures = hdArg == 1;
+        v.noteRunOnlySettings(); // (--set's, as this run begins)
     }
     std::string err;
     if (!v.archive.open(data, &err)) {
@@ -1321,6 +1442,9 @@ int main(int argc, char** argv) {
             width = std::max(int(float(width) * fit), 320), height = std::max(int(float(height) * fit), 180);
         }
     }
+    if (widthArg) width = std::max(widthArg, 320); // (--width / --height: the window's, over the fitted one)
+    if (heightArg) height = std::max(heightArg, 180);
+    if (displayArg >= 0) v.sessionDisplay = displayArg, v.sessionKind = displayArg; // (--windowed / --fullscreen / --borderless: F11's, this session)
     // The device: Vulkan unless asked otherwise or it can't start, then OpenGL
     cr2::useBundledVulkan(); // (macOS: the .app's own loader)
 #ifdef CR_HAVE_VULKAN

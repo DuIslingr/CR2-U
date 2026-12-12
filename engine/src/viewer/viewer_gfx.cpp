@@ -97,57 +97,62 @@ void Viewer::loadSettings() {
     std::FILE* f = std::fopen(savePath(settingsFile()).c_str(), "rb");
     if (!f) return;
     char line[256];
-    Settings& s = settings;
     bool kindSeen = false;
-    while (std::fgets(line, sizeof line, f)) {
-        char key[64];
-        int v = 0;
-        if (std::strncmp(line, "ui_lang=", 8) == 0) { // (a code, not a number)
-            s.uiLang.assign(line + 8, std::strcspn(line + 8, "\r\n"));
-            if (s.uiLang.empty()) s.uiLang = "auto";
-            continue;
-        }
-        if (std::sscanf(line, " %63[a-z_] = %d", key, &v) != 2) continue;
-        const std::string k = key;
-        if (k == "display") s.display = std::clamp(v, 0, 2);
-        else if (k == "fullscreen_kind") s.fullscreenKind = std::clamp(v, 1, 2), kindSeen = true;
-        else if (k == "resolution") s.resolution = std::clamp(v, 0, int(std::size(kResolutions)) - 1);
-        else if (k == "vsync") s.vsync = v != 0;
-        else if (k == "fps") s.fps = std::clamp(v, 0, 1000);
-        else if (k == "renderer") s.renderer = std::clamp(v, 0, 1);
-        else if (k == "upscaler") s.upscaler = std::clamp(v, 0, 4);
-        else if (k == "quality") s.quality = std::clamp(v, 0, int(std::size(kQualities)) - 1);
-        else if (k == "sharpness") s.sharpness = std::clamp(v, 0, 100);
-        else if (k == "msaa") s.msaa = v >= 8 ? 8 : v >= 4 ? 4 : v >= 2 ? 2 : 1;
-        else if (k == "anisotropy") s.anisotropy = v >= 16 ? 16 : v >= 8 ? 8 : v >= 4 ? 4 : v >= 2 ? 2 : 1;
-        else if (k == "sharp_textures") s.sharpTextures = v != 0;
-        else if (k == "hd_textures") s.hdTextures = v != 0, s.hdSet = true;
-        else if (k == "hd_models") s.hdModels = v != 0;
-        else if (k == "smooth_models") s.smoothModels = v == 2 || v == 3 ? v : 0;
-        else if (k == "lock_orientation") s.lockOrientation = v != 0;
-        else if (k == "cutout") s.cutout = v != 0;
-        else if (k == "fan_text") s.fanText = v != 0;
-        else if (k == "landscape_flipped") s.landscapeFlipped = v != 0;
-        else if (k == "pad_swap") s.padSwap = v != 0;
-        else if (k == "field_speed") s.fieldSpeed = std::clamp(v, 1, 5);
-        else if (k == "battle_speed") s.battleSpeed = std::clamp(v, 1, 5);
-        else if (k == "cheat_hp") s.cheats.hp = v != 0;
-        else if (k == "cheat_mp") s.cheats.mp = v != 0;
-        else if (k == "cheat_one_hit") s.cheats.oneHit = v != 0;
-        else if (k == "cheat_full_break") s.cheats.fullBreak = v != 0;
-        else if (k == "cheat_full_charge") s.cheats.fullCharge = v != 0;
-        else if (k == "cheat_first_strike") s.cheats.firstStrike = v != 0;
-        else if (k == "cheat_no_battles") s.cheats.noBattles = v != 0;
-        else if (k == "cheat_max_oz") s.cheats.maxOz = v != 0;
-        else if (k == "cheat_exp") s.cheats.exp = v >= 10 ? 10 : v >= 5 ? 5 : v >= 3 ? 3 : v >= 2 ? 2 : 1;
-        else if (k == "cheat_sp") s.cheats.sp = v >= 10 ? 10 : v >= 5 ? 5 : v >= 3 ? 3 : v >= 2 ? 2 : 1;
-    }
+    while (std::fgets(line, sizeof line, f)) applySettingLine(line, &kindSeen);
     std::fclose(f);
-    if (!kindSeen && s.display) s.fullscreenKind = s.display; // (an older settings.ini's: its fullscreen, F11's)
+    if (!kindSeen && settings.display) settings.fullscreenKind = settings.display; // (an older settings.ini's: its fullscreen, F11's)
 }
-void Viewer::saveSettings() const {
-    if (!settingsPersist) return;
-    const std::string keepData = storedData(); // (the setup's copy, kept - read before the file is rewritten)
+// One of settings.ini's lines (key=value) onto the settings: false where it isn't one of them (--set's check)
+bool Viewer::applySettingLine(const std::string& text, bool* kindSeen) {
+    Settings& s = settings;
+    const char* line = text.c_str();
+    if (std::strncmp(line, "ui_lang=", 8) == 0) { // (a code, not a number)
+        s.uiLang.assign(line + 8, std::strcspn(line + 8, "\r\n"));
+        if (s.uiLang.empty()) s.uiLang = "auto";
+        return true;
+    }
+    char key[64];
+    int v = 0;
+    if (std::sscanf(line, " %63[a-z_] = %d", key, &v) != 2) return false;
+    const std::string k = key;
+    if (k == "display") s.display = std::clamp(v, 0, 2);
+    else if (k == "fullscreen_kind") s.fullscreenKind = std::clamp(v, 1, 2);
+    else if (k == "resolution") s.resolution = std::clamp(v, 0, int(std::size(kResolutions)) - 1);
+    else if (k == "vsync") s.vsync = v != 0;
+    else if (k == "fps") s.fps = std::clamp(v, 0, 1000);
+    else if (k == "renderer") s.renderer = std::clamp(v, 0, 1);
+    else if (k == "upscaler") s.upscaler = std::clamp(v, 0, 4);
+    else if (k == "quality") s.quality = std::clamp(v, 0, int(std::size(kQualities)) - 1);
+    else if (k == "sharpness") s.sharpness = std::clamp(v, 0, 100);
+    else if (k == "msaa") s.msaa = v >= 8 ? 8 : v >= 4 ? 4 : v >= 2 ? 2 : 1;
+    else if (k == "anisotropy") s.anisotropy = v >= 16 ? 16 : v >= 8 ? 8 : v >= 4 ? 4 : v >= 2 ? 2 : 1;
+    else if (k == "sharp_textures") s.sharpTextures = v != 0;
+    else if (k == "hd_textures") s.hdTextures = v != 0, s.hdSet = true;
+    else if (k == "hd_models") s.hdModels = v != 0;
+    else if (k == "smooth_models") s.smoothModels = v == 2 || v == 3 ? v : 0;
+    else if (k == "lock_orientation") s.lockOrientation = v != 0;
+    else if (k == "cutout") s.cutout = v != 0;
+    else if (k == "fan_text") s.fanText = v != 0;
+    else if (k == "landscape_flipped") s.landscapeFlipped = v != 0;
+    else if (k == "pad_swap") s.padSwap = v != 0;
+    else if (k == "field_speed") s.fieldSpeed = std::clamp(v, 1, 5);
+    else if (k == "battle_speed") s.battleSpeed = std::clamp(v, 1, 5);
+    else if (k == "cheat_hp") s.cheats.hp = v != 0;
+    else if (k == "cheat_mp") s.cheats.mp = v != 0;
+    else if (k == "cheat_one_hit") s.cheats.oneHit = v != 0;
+    else if (k == "cheat_full_break") s.cheats.fullBreak = v != 0;
+    else if (k == "cheat_full_charge") s.cheats.fullCharge = v != 0;
+    else if (k == "cheat_first_strike") s.cheats.firstStrike = v != 0;
+    else if (k == "cheat_no_battles") s.cheats.noBattles = v != 0;
+    else if (k == "cheat_max_oz") s.cheats.maxOz = v != 0;
+    else if (k == "cheat_exp") s.cheats.exp = v >= 10 ? 10 : v >= 5 ? 5 : v >= 3 ? 3 : v >= 2 ? 2 : 1;
+    else if (k == "cheat_sp") s.cheats.sp = v >= 10 ? 10 : v >= 5 ? 5 : v >= 3 ? 3 : v >= 2 ? 2 : 1;
+    else return false;
+    if (k == "fullscreen_kind" && kindSeen) *kindSeen = true;
+    return true;
+}
+// settings.ini's lines for the settings as they are (saveSettings's; data= apart)
+std::string Viewer::settingsLines() const {
     char* serialized = nullptr;
     const Settings& s = settings;
     if (SDL_asprintf(&serialized, "# CR2-U: the options' Display & Graphics (the command line's flags go over these)\n"
@@ -155,7 +160,7 @@ void Viewer::saveSettings() const {
                     "msaa=%d\nanisotropy=%d\nsharp_textures=%d\nhd_textures=%d\nhd_models=%d\nsmooth_models=%d\npad_swap=%d\nfield_speed=%d\nbattle_speed=%d\n",
                  s.display, s.fullscreenKind, s.resolution, s.vsync ? 1 : 0, s.fps, s.renderer, s.upscaler, s.quality, s.sharpness, s.msaa,
                  s.anisotropy, s.sharpTextures ? 1 : 0, s.hdTextures ? 1 : 0, s.hdModels ? 1 : 0, s.smoothModels, s.padSwap ? 1 : 0, s.fieldSpeed,
-                 s.battleSpeed) < 0 || !serialized) return;
+                 s.battleSpeed) < 0 || !serialized) return {};
     std::string text = serialized;
     SDL_free(serialized);
     text += "lock_orientation=" + std::to_string(int(s.lockOrientation)) + "\nlandscape_flipped=" + std::to_string(int(s.landscapeFlipped)) + "\n";
@@ -166,7 +171,46 @@ void Viewer::saveSettings() const {
             "\ncheat_full_break=" + std::to_string(int(c.fullBreak)) + "\ncheat_full_charge=" + std::to_string(int(c.fullCharge)) +
             "\ncheat_first_strike=" + std::to_string(int(c.firstStrike)) + "\ncheat_no_battles=" + std::to_string(int(c.noBattles)) +
             "\ncheat_max_oz=" + std::to_string(int(c.maxOz)) + "\ncheat_exp=" + std::to_string(c.exp) + "\ncheat_sp=" + std::to_string(c.sp) + "\n";
+    return text;
+}
+// (--set's keys: their lines as this run began with them)
+void Viewer::noteRunOnlySettings() {
+    const std::string text = settingsLines();
+    for (auto& [key, line] : runOnlySettings)
+        for (size_t at = 0; at < text.size();) {
+            const size_t end = std::min(text.find('\n', at), text.size());
+            const std::string l = text.substr(at, end - at);
+            at = end + 1;
+            if (l.compare(0, key.size() + 1, key + "=") == 0) line = l;
+        }
+}
+void Viewer::saveSettings() const {
+    if (!settingsPersist) return;
+    const std::string keepData = storedData(); // (the setup's copy, kept - read before the file is rewritten)
+    std::string text = settingsLines();
+    if (text.empty()) return;
     if (!keepData.empty()) text += "data=" + keepData + "\n";
+    if (!runOnlySettings.empty()) { // (--set's keys: as the run began - not changed in Options -, the file's own line kept)
+        std::map<std::string, std::string> had;
+        if (std::FILE* f = std::fopen(savePath(settingsFile()).c_str(), "rb")) {
+            char line[256];
+            while (std::fgets(line, sizeof line, f)) {
+                const std::string l(line, std::strcspn(line, "\r\n"));
+                if (const size_t eq = l.find('='); eq != std::string::npos) had[l.substr(0, eq)] = l;
+            }
+            std::fclose(f);
+        }
+        std::string kept;
+        for (size_t at = 0; at < text.size();) {
+            const size_t end = std::min(text.find('\n', at), text.size());
+            const std::string l = text.substr(at, end - at), key = l.substr(0, l.find('='));
+            at = end + 1;
+            const auto set = runOnlySettings.find(key);
+            if (set == runOnlySettings.end() || set->second != l) kept += l + "\n"; // (not --set's, or changed since)
+            else if (const auto it = had.find(key); it != had.end()) kept += it->second + "\n";
+        }
+        text = kept;
+    }
     std::string error;
     if (!crstorage::replaceFile(savePath(settingsFile()), text, &error)) SDL_Log("settings: %s", error.c_str());
 }

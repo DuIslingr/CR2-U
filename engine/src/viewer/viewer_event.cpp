@@ -1559,19 +1559,106 @@ void Viewer::drawOptions(const Mat4& view, const Mat4& proj, int w, int h) {
     } else if (saveImport.state == vitaimport::Session::Picking) tapRects.clear();
     (void)proj;
 }
-std::string Viewer::profileFolder() {
-#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
-    if (const char* data = SDL_getenv("RECOMPLAUNCHER_DATA"); data && *data) { // (RecompLauncher's {data}, which it makes)
-        std::string p = data;
-        if (p.back() != '/' && p.back() != '\\') p += '/';
-        SDL_CreateDirectory(p.c_str());
+namespace {
+int profileChoice = 0;      // Viewer::setProfileChoice's: 0 portable where it can be written, 1 --portable, 2 --per-user, 3 --user-dir
+std::string profileUserDir; // (--user-dir's)
+std::string withEndSlash(std::string p) {
+    if (!p.empty() && p.back() != '/' && p.back() != '\\') p += '/';
+    return p;
+}
+bool folderThere(const std::string& p) {
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(p.c_str(), &info) && info.type == SDL_PATHTYPE_DIRECTORY;
+}
+// `dir` made if it isn't there, and a file written into it and removed: false (and nothing left of it) where it can't be
+bool writableFolder(const std::string& dir) {
+    const bool was = folderThere(dir);
+    if (!was && !SDL_CreateDirectory(dir.c_str())) return false;
+    const std::string probe = dir + ".cr2u-write-test";
+    std::FILE* f = std::fopen(probe.c_str(), "wb");
+    if (f) std::fclose(f), std::remove(probe.c_str());
+    if (!f && !was) SDL_RemovePath(dir.c_str());
+    return f != nullptr;
+}
+// A first portable start: the earlier per-user install's files (saves, settings.ini - its data= line too -, the
+// system data) COPIED into `to`, never moved - the per-user folder keeps them; its logs and shader cache left
+// (folders too: a copy of the game there is still looked for there - dataPlaces)
+void copyEarlierInstall(const std::string& from, const std::string& to) {
+    if (from.empty() || !folderThere(from)) return;
+    std::error_code ec;
+    int copied = 0;
+    for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(from), ec)) {
+        const std::string name = e.path().filename().u8string();
+        if (!e.is_regular_file(ec) || name == "cr2view.log" || name == "cr2view.prev.log" || name == "vulkan-pipelines.bin") continue;
+        std::error_code cec;
+        if (std::filesystem::copy_file(e.path(), std::filesystem::u8path(to + name), std::filesystem::copy_options::skip_existing, cec)) ++copied;
+    }
+    if (copied) SDL_Log("user folder: %d file(s) of the earlier per-user install copied from %s (kept there too)", copied, from.c_str());
+}
+} // namespace
+void Viewer::setProfileChoice(int choice, const std::string& dir) { profileChoice = choice, profileUserDir = dir; }
+std::string Viewer::perUserFolder(bool make) {
+    if (make) {
+        char* dir = SDL_GetPrefPath("DuIslingr", "CR2-U");
+        std::string p = dir ? dir : "";
+        SDL_free(dir);
         return p;
     }
+    // (where SDL's pref path is, without making it)
+#if defined(_WIN32)
+    const char* appData = SDL_getenv("APPDATA");
+    return appData && *appData ? withEndSlash(appData) + "DuIslingr\\CR2-U\\" : std::string();
+#elif defined(SDL_PLATFORM_MACOS)
+    const char* home = SDL_getenv("HOME");
+    return home && *home ? withEndSlash(home) + "Library/Application Support/DuIslingr/CR2-U/" : std::string();
+#else
+    const char* xdg = SDL_getenv("XDG_DATA_HOME");
+    const char* home = SDL_getenv("HOME");
+    const std::string share = xdg && *xdg ? withEndSlash(xdg) : home && *home ? withEndSlash(home) + ".local/share/" : std::string();
+    return share.empty() ? std::string() : share + "DuIslingr/CR2-U/";
 #endif
-    char* dir = SDL_GetPrefPath("DuIslingr", "CR2-U");
-    std::string p = dir ? dir : "";
-    SDL_free(dir);
-    return p;
+}
+std::string Viewer::portableFolder() {
+    const char* basePath = SDL_GetBasePath();
+    std::string base = basePath ? basePath : "";
+    if (base.empty()) return {};
+#ifdef SDL_PLATFORM_MACOS
+    // (beside the .app - its inside is signed -; one in /Applications keeps the per-user folder, as other apps do)
+    if (const size_t app = base.rfind(".app/"); app != std::string::npos) base = base.substr(0, base.rfind('/', app) + 1);
+    const char* home = SDL_getenv("HOME");
+    if (base == "/Applications/" || (home && *home && base == withEndSlash(home) + "Applications/")) return {};
+#endif
+    return base + "user/";
+}
+std::string Viewer::profileFolder() {
+    static std::string chosen;
+    static bool made = false;
+    if (made) return chosen;
+    made = true;
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+    chosen = perUserFolder(true); // (a phone's: its app folder)
+#else
+    if (const char* data = SDL_getenv("RECOMPLAUNCHER_DATA"); data && *data) { // (RecompLauncher's {data}, which it makes: over every flag)
+        chosen = withEndSlash(data);
+        SDL_CreateDirectory(chosen.c_str());
+        return chosen;
+    }
+    if (profileChoice == 3 && !profileUserDir.empty()) { // --user-dir
+        const std::string dir = withEndSlash(profileUserDir);
+        if (writableFolder(dir)) return chosen = dir;
+        SDL_Log("--user-dir: %s can't be written - the per-user folder instead", dir.c_str());
+    } else if (profileChoice != 2) { // portable: user/ beside the program, where it can be written
+        const std::string dir = portableFolder();
+        const bool first = !dir.empty() && !folderThere(dir);
+        if (!dir.empty() && writableFolder(dir)) {
+            if (first) copyEarlierInstall(perUserFolder(false), dir);
+            return chosen = dir;
+        }
+        if (profileChoice == 1) SDL_Log("--portable: %s can't be written - the per-user folder instead", dir.empty() ? "(no program folder)" : dir.c_str());
+    }
+    chosen = perUserFolder(true); // (--per-user, or no folder beside the program to write: an AppImage's, a system install's)
+#endif
+    return chosen;
 }
 std::string Viewer::savePath(const char* file) {
     const std::string dir = profileFolder();

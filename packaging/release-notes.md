@@ -44,9 +44,10 @@ the fan translation folder and sent the first files of their Russian translation
 
 | File | Platform |
 |---|---|
-| `CR2-U-windows-x64.zip` | Windows 10+ x64 |
+| `CR2-U-windows-x64.zip` | Windows 10+ x64 (portable: saves in `user/` beside the program) |
 | `CR2-U-macos-universal.zip` | macOS 11+ (Apple silicon and Intel) |
-| `CR2-U-x86_64.AppImage` / `CR2-U-linux-x86_64.tar.gz` | Linux x86-64 |
+| `CR2-U-linux-x86_64.tar.gz` | Linux x86-64, the main download (portable: saves in `user/` beside the program) |
+| `CR2-U-x86_64.AppImage` | Linux x86-64, the same as one file (saves in your profile folder) |
 | `CR2-U-android.apk` | Android 7+ |
 | `CR2-U-ios-unsigned.ipa` | iPhone and iPad, iOS 15+ (sideload it) |
 
@@ -58,7 +59,7 @@ the fan translation folder and sent the first files of their Russian translation
 
 - **Windows:** if SmartScreen warns about an unsigned program, choose *More info*, *Run anyway*.
 - **macOS:** right-click `cr2view.app` and choose *Open* (it isn't signed).
-- **Linux:** `chmod +x` the AppImage, then run it.
+- **Linux:** unpack the `.tar.gz` anywhere you can write to and run `cr2view`; or `chmod +x` the AppImage, then run it.
 - **Android:** install the APK and start it; the setup asks for your game files. Or copy them over
   USB into `Android/data/local.preservation.chaosrings2/files/`, in an `ios/`, `android/` or `vita/`
   folder.

@@ -41,7 +41,7 @@ A Vita dump is decrypted during setup, keeping only Chaos Rings II's files.
 |---|---|
 | Windows 10+ | If SmartScreen warns about an unsigned program, choose *More info*, *Run anyway*. |
 | macOS 11+ | Right-click `cr2view.app` and choose *Open* (it isn't signed). |
-| Linux | `chmod +x` the AppImage and run it, or use the `.tar.gz`. |
+| Linux | The `.tar.gz` is the main download: unpack it anywhere you can write to and run `cr2view` (portable: its saves stay in its folder). The AppImage is there too (`chmod +x` it and run it); it keeps its saves in your profile folder. |
 | Android 7+ | Install the APK. On first start it offers the same setup: pick the APK and OBB (or the `.xapk`, or the `.apks` and OBB), the `.ipa` or a Vita archive. Folders can't be picked on Android; copy them over USB instead (below). |
 | iPhone / iPad (iOS 15+) | The download's `.ipa` is unsigned: sideload it with AltStore, Sideloadly or the like (they sign it with your Apple ID). Put your copy into the app's folder in the Files app (*On My iPhone / iPad > Chaos Rings II*, or Finder's Files tab with the device connected): `ios/` (the `.app`, or the `.ipa` itself - unpacked when the game starts), `android/` or `vita/`. It runs at the display's rate (120 Hz on ProMotion screens) and keeps the menus clear of the camera's notch. Not yet tried on a device. |
 
@@ -86,7 +86,10 @@ AppImage). On Android it is `Android/data/local.preservation.chaosrings2/files/`
 
 ### Saves and settings
 
-Saves and `settings.ini` go to your profile folder, not the game folder:
+The port is **portable**: saves, `settings.ini` and the log go into `user/` beside `cr2view` (beside
+`cr2view.app` on a Mac), so deleting the game folder removes them too. The Windows `.zip` and the
+Linux `.tar.gz` work this way wherever they are unpacked. Where that folder can't be written (the
+AppImage, a system-wide install, an `.app` in `/Applications`) they go to your profile folder:
 
 | System | Profile folder |
 |---|---|
@@ -94,15 +97,26 @@ Saves and `settings.ini` go to your profile folder, not the game folder:
 | Windows | `%APPDATA%\DuIslingr\CR2-U\` |
 | macOS | `~/Library/Application Support/DuIslingr/CR2-U/` |
 
-It holds CR2-U's save (`save1.txt`), the continue data (`cont.txt`) and, with Vulkan,
-`vulkan-pipelines.bin` (a shader cache that makes later starts quicker; safe to delete).
+Phones keep them in the app's own folder. The first portable start **copies** (never moves) the
+saves and settings of an earlier install from the profile folder, so nothing is lost; a copy of
+the game the earlier setup put there is still found there. `--portable`, `--per-user` and
+`--user-dir <folder>` choose the place yourself.
+
+It holds CR2-U's save (`save1.txt`), the continue data (`cont.txt`), the log (`cr2view.log`) and,
+with Vulkan, `vulkan-pipelines.bin` (a shader cache that makes later starts quicker; safe to delete).
+
+**Command line:** `cr2view --help` lists the player's flags: where saves go, the window
+(`--windowed`, `--fullscreen`, `--borderless`, `--width`, `--height`), the settings (and
+`--set <key>=<value>` for any `settings.ini` setting, for that run - saved only if you change it
+in Options), `--game` and `--prepare`.
 
 **RecompLauncher:** started from it, the port keeps everything in the game's `recompdata` folder
 (`RECOMPLAUNCHER_DATA`) instead: the profile folder's files, and the game folder's (your copy,
 `font/`, `translation/`, `textures/`, `models/`), the shader cache in its `cache/`. Its setup step
 is `cr2view --prepare --game=<your copy>`: the first start's setup without a window, printing
-`progress` lines. `--game <your copy>` alone plays from that copy, as `--data` does, from the title
-screen.
+`progress` lines, with the exit code 0 (set up, or already), 1 (setup failed), 2 (bad arguments: no
+copy given, the path missing, or a file or folder that isn't the game) or 3 (cancelled). `--game <your copy>` alone plays from that copy,
+as `--data` does, from the title screen.
 
 **Vita saves:** on the title screen, open Options, then the Graphics list, and choose **Import
 Vita Saves** (or press I in the options). Pick the folder of your decrypted saves. Existing saves
@@ -182,8 +196,8 @@ CR2-U's list, saved in `settings.ini`. Most also have a command-line flag for a 
 | Lock Orientation | keep the current landscape direction (phones) |
 | Quit Game | closes the game, after asking (desktop) |
 
-**Fan translation:** a translation of the game's text, in `translation/` in the game folder (or the
-profile folder). It doesn't replace anything: it is a language of its own after the game's, e.g.
+**Fan translation:** a translation of the game's text, in `translation/` in the game folder (or
+`user/`, or the profile folder). It doesn't replace anything: it is a language of its own after the game's, e.g.
 "Русский" in Options > Language, and English stays.
 - It is the game's files it changed, as they are in the archive: `message/*.dat` (and `data/*.dat`)
   with the translation in English's place, and any art it redrew, `images/*.img`. Put them in a
@@ -252,8 +266,8 @@ for personal use.
 - **Tested on:** Linux (played) and Windows (under Wine). The macOS and Android builds come from CI
   and haven't been tried on real hardware yet. Reports are welcome in the
   [issues](https://github.com/DuIslingr/CR2-U/issues): please say which copy of the game you use
-  (Android, iPad or Vita), your system, and what you did. On a PC, attach `cr2view.log` from the
-  profile folder (`cr2view.prev.log` is the start before it).
+  (Android, iPad or Vita), your system, and what you did. On a PC, attach `cr2view.log` from
+  `user/` beside it, or the profile folder (`cr2view.prev.log` is the start before it).
 
 ## Building from source
 

@@ -6,4 +6,4 @@ decrypted copy -, then the dump can be deleted. A dump packed in a .zip, .rar, .
 in the setup the first start shows instead (it unpacks it).
 
 One release is played: with several, the first of vita/, android/, ios/.
-The README's "Your copy".
+The README's "Putting your copy in by hand".

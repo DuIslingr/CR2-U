@@ -1227,7 +1227,7 @@ int main(int argc, char** argv) {
                "\n  vita/     the Vita's PCSG00498 folder, or a NoNpDrm dump's folder (the Prequel Trilogy's with its"
                "\n            addcont/ beside its app/: decrypted here on the next start)\n\nAlso looked in:";
         for (size_t k = 1; k < searched.size(); ++k) msg += "\n" + searched[k];
-        msg += "\n\nThe README's \"Your copy\" has the details.";
+        msg += "\n\nThe README's \"What you need\" and \"Putting your copy in by hand\" have the details.";
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Chaos Rings II", msg.c_str(), nullptr);
         return 2;
     }

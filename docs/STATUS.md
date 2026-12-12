@@ -221,6 +221,6 @@ Vita's builds - `tools/re_setup.sh`), the game's own scripts and a reference pla
 - [x] The engine whole: the events, the battles and the menus above run the game end to end
       (`cr2tool play all`: every event to its end, in all three releases; no native stub reached)
 - [x] Platforms: Windows (MSVC, or llvm-mingw from Linux), macOS (universal, Vulkan through
-      MoltenVK), Linux (AppImage) and Android (an APK) - README, Platforms
+      MoltenVK), Linux (AppImage) and Android (an APK) - DEVELOPMENT.md, Building from source
 - [x] CR2-U's own settings: the options' Graphics list (display, resolution, VSync, frame rate,
       renderer, FSR 3.1 / DLSS / MetalFX, MSAA, anisotropic and texture filtering, HD textures)

@@ -76,6 +76,6 @@ The README's "What you need" section lists which releases of the game work and w
 - **Tested on:** Linux (played), Windows (under Wine). The macOS, Android and iOS builds are made
   by CI. Reports are welcome.
 - **DLSS** isn't in these builds (NVIDIA's library can't ship with GPL code); you can build it
-  yourself (README, Building from source).
+  yourself (docs/DEVELOPMENT.md, DLSS).
 - Licence GPL-2.0-or-later (the macOS and iOS apps are GPL-3.0 because of MoltenVK). A fan
   preservation project, not affiliated with Square Enix or Media.Vision.

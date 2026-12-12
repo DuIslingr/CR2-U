@@ -71,12 +71,12 @@ msgid "Any file"
 msgstr "Beliebige Datei"
 
 #: src/viewer/setup.cpp
-msgid "can't be read"
-msgstr "kann nicht gelesen werden"
-
-#: src/viewer/setup.cpp
 msgid "not a zip (no central directory) - an .ipa is one"
 msgstr "kein Zip (kein zentrales Verzeichnis) – eine .ipa ist eines"
+
+#: src/viewer/setup.cpp
+msgid "can't be read"
+msgstr "kann nicht gelesen werden"
 
 #: src/viewer/setup.cpp
 msgid "its directory is past its end"

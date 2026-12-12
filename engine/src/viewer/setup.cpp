@@ -96,6 +96,12 @@ bool phone() {
 
 // the folder and what's under it, gone (the port's own unpacking, when it turns out not the game)
 void removeTree(const std::string& dir) {
+    { // (a link - to a folder too - goes itself: what it points at, outside the folder, is kept)
+        std::string link = dir;
+        while (link.size() > 1 && (link.back() == '/' || link.back() == '\\')) link.pop_back();
+        std::error_code ec;
+        if (std::filesystem::is_symlink(fsPath(link), ec)) return (void)SDL_RemovePath(link.c_str());
+    }
     SDL_EnumerateDirectory(
         dir.c_str(),
         [](void*, const char* parent, const char* name) -> SDL_EnumerationResult {
@@ -321,6 +327,7 @@ bool readAt(std::FILE* f, uint64_t at, void* out, size_t n) { return seek(f, at)
 
 bool zipEntries(std::FILE* f, uint64_t fileSize, std::vector<ZipEntry>& out, std::string* error) {
     const uint64_t tail = std::min<uint64_t>(fileSize, 0x10000 + 22);
+    if (tail < 22) return fail(error, tr("not a zip (no central directory) - an .ipa is one")); // (too short for its end record)
     std::vector<uint8_t> t(static_cast<size_t>(tail));
     if (!readAt(f, fileSize - tail, t.data(), t.size())) return fail(error, tr("can't be read"), Failed::CantBe);
     size_t eocd = std::string::npos;
@@ -332,8 +339,9 @@ bool zipEntries(std::FILE* f, uint64_t fileSize, std::vector<ZipEntry>& out, std
         uint8_t z[56];
         if (readAt(f, u64(&t[eocd - 12]), z, sizeof z) && u32(z) == 0x06064b50) count = u64(z + 32), cdSize = u64(z + 40), cdAt = u64(z + 48);
     }
+    if (cdAt > fileSize || cdSize > fileSize - cdAt) return fail(error, tr("its directory is past its end")); // (before it's made room for)
     std::vector<uint8_t> cd(static_cast<size_t>(cdSize));
-    if (cdAt + cdSize > fileSize || !readAt(f, cdAt, cd.data(), cd.size())) return fail(error, tr("its directory is past its end"));
+    if (!readAt(f, cdAt, cd.data(), cd.size())) return fail(error, tr("its directory is past its end"));
     for (size_t p = 0, k = 0; k < count && p + 46 <= cd.size(); ++k) {
         if (u32(&cd[p]) != 0x02014b50) return fail(error, tr("a broken directory entry"));
         ZipEntry e;
@@ -344,6 +352,7 @@ bool zipEntries(std::FILE* f, uint64_t fileSize, std::vector<ZipEntry>& out, std
         e.name.assign(reinterpret_cast<const char*>(&cd[p + 46]), nl);
         for (size_t x = p + 46 + nl; x + 4 <= p + 46 + nl + xl;) { // (zip64's sizes and offset, where the plain ones are full)
             const uint16_t id = u16(&cd[x]), len = u16(&cd[x + 2]);
+            if (x + 4 + len > p + 46 + nl + xl) break; // (a field past its entry's extras: a broken one)
             if (id == 1) {
                 size_t q = x + 4;
                 if (e.size == 0xffffffffu && q + 8 <= x + 4 + len) e.size = u64(&cd[q]), q += 8;

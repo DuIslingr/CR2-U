@@ -195,6 +195,7 @@ bool zipList(std::FILE* f, std::vector<ZipItem>& out) {
         e.name.assign(reinterpret_cast<const char*>(&d[p + 46]), nameLen);
         for (size_t x = p + 46 + nameLen, xe = x + extraLen; x + 4 <= xe;) { // (zip64's extra: the fields that overflowed, in order)
             const uint16_t id = le16(&d[x]), len = le16(&d[x + 2]);
+            if (x + 4 + len > xe) break; // (a field past its entry's extras: a broken one)
             if (id == 1) {
                 size_t q = x + 4;
                 if (e.size == 0xffffffffu && q + 8 <= x + 4 + len) e.size = le64(&d[q]), q += 8;

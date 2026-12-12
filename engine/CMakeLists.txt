@@ -538,6 +538,13 @@ if(NOT ANDROID AND NOT IOS)
     add_test(NAME viewer-session-ui COMMAND cr2view --selftest-session-ui)
     add_test(NAME viewer-field-restore COMMAND cr2view --selftest-field-restore)
     add_test(NAME viewer-new-session COMMAND cr2view --selftest-new-session)
+    # RecompLauncher's setup step given a file that isn't the game (too short even for a zip's end record): it
+    # says so (`wrong-input game`) instead of crashing, its data folder the build's own
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/prepare-test/fake.ipa "not a game")
+    add_test(NAME viewer-prepare-bad-copy COMMAND cr2view --prepare --game=${CMAKE_CURRENT_BINARY_DIR}/prepare-test/fake.ipa)
+    set_tests_properties(viewer-prepare-bad-copy PROPERTIES
+        ENVIRONMENT "RECOMPLAUNCHER_DATA=${CMAKE_CURRENT_BINARY_DIR}/prepare-test/data;SDL_AUDIO_DRIVER=dummy"
+        PASS_REGULAR_EXPRESSION "wrong-input game fake.ipa")
     add_executable(atomic-file-tests tools/atomic_file_test.cpp)
     target_include_directories(atomic-file-tests PRIVATE src)
     target_link_libraries(atomic-file-tests PRIVATE SDL3::SDL3)

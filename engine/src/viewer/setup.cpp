@@ -17,6 +17,8 @@
 #include <mutex>
 #include <vector>
 
+#include <csignal>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <sstream>
@@ -1843,6 +1845,9 @@ int runPrepare(const SetupGame& g, const std::string& copy, const std::string& f
         return 1;
     }
     removeLeftovers(root); // (the lock was free: no step runs - a cancelled one's half-made copy goes)
+    // cancelled (Ctrl+C, a launcher's stop): exit code 3 - the half-made copy goes at the next start, the lock with the process
+    std::signal(SIGINT, [](int) { std::_Exit(3); });
+    std::signal(SIGTERM, [](int) { std::_Exit(3); });
     if (exists(done) && haveCopy()) return std::printf("progress 1 Already set up\n"), 0;
     SDL_RemovePath(done.c_str()); // (written again once the copy is in place)
     auto finished = [&] {
@@ -1853,7 +1858,7 @@ int runPrepare(const SetupGame& g, const std::string& copy, const std::string& f
     if (copy.empty()) {
         if (haveCopy()) return finished(); // (put in its folder by hand)
         std::printf("No copy of %s was given: choose your iPad .ipa, your Android APK and OBB (or .xapk), or your Vita game.\n", g.title);
-        return 1;
+        return 2; // (bad arguments)
     }
     // the copy told apart by what it is, then the setup's own button for it, answered: 1 iOS, 2 Android, 3 Vita
     // (on a PC with archives: 1 a folder, 2 an archive) - and the path
@@ -1861,7 +1866,7 @@ int runPrepare(const SetupGame& g, const std::string& copy, const std::string& f
     std::string low = copy;
     for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
     std::string at = copy;
-    if (!isDir(at) && !exists(at)) return std::printf("wrong-input game %s can't be found.\n", copy.c_str()), 1;
+    if (!isDir(at) && !exists(at)) return std::printf("wrong-input game %s can't be found.\n", copy.c_str()), 2; // (bad arguments)
     if (!isDir(at)) {
         if (endsWith(low, ".ipa")) answers = {"1", copy};
         else if (endsWith(low, ".apk") || endsWith(low, ".obb") || endsWith(low, ".apks") || endsWith(low, ".xapk")) answers = {"2", copy};
@@ -1889,9 +1894,9 @@ int runPrepare(const SetupGame& g, const std::string& copy, const std::string& f
     std::string why = s.told.empty() ? "That isn't " + std::string(g.title) + "'s iPad, Android or Vita release." : s.told;
     for (char& c : why)
         if (c == '\n' || c == '\r') c = ' ';
-    if (lastFailed() == Failed::CantBeWritten) std::printf("%s\n", why.c_str()); // (the folder's, not the copy's)
-    else std::printf("wrong-input game %s\n", why.c_str());
-    return 1;
+    if (lastFailed() == Failed::CantBeWritten) return std::printf("%s\n", why.c_str()), 1; // (the folder's, not the copy's: setup failed)
+    std::printf("wrong-input game %s\n", why.c_str());
+    return 2; // (a pick that isn't a copy: bad arguments, as the other ports')
 }
 #endif
 

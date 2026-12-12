@@ -85,7 +85,10 @@ bool setupScripted();
 // runSetup's). Its progress as `progress <0-1> <text>` lines on stdout; a copy that isn't the game:
 // `wrong-input game <why>`. Already set up - `haveCopy` and <folder>/cr2-setup.done, written once the copy
 // is in place - or a copy there with none given: done at once. One run at a time (<folder>/cr2-prepare.lock,
-// held while it runs); what one cut short left half made is removed first. Returns the exit code
+// held while it runs); what one cut short left half made is removed first. Returns the exit code: 0 set up
+// (or already), 1 setup failed (the folder can't be written, another run holds the lock), 2 bad arguments (no copy
+// given and none there, the path missing, or a pick that isn't a copy - `wrong-input game`); a cancelled run (SIGINT,
+// SIGTERM) ends with 3, its leftovers removed at the next run
 int runPrepare(const SetupGame& game, const std::string& copy, const std::string& folder, const std::string& fallback,
                const std::function<bool()>& haveCopy);
 

@@ -76,7 +76,8 @@ std::vector<CommandInput::SopiaCommand> CommandInput::sopiaCommands() const {
                 sc.selectable = r.fighter(pair_ ? 0 : actor_).mp >= sc.mp && (!pair_ || r.fighter(1).mp >= sc.mp);
                 sc.lacking = !sc.selectable;
                 const bool partnerDown = !r.fighter(1 - actor_).alive && r.fighter(1 - actor_).present;
-                if ((c->kind == 24 || c->kind == 25) && !pair_ && !partnerDown) sc.selectable = false;
+                // (SetCommandSopiaList: a revival none in a pair - both standing - nor with the partner up)
+                if ((c->kind == 24 || c->kind == 25) && (pair_ || !partnerDown)) sc.selectable = false;
                 out.push_back(sc);
             }
         }
@@ -98,7 +99,7 @@ std::vector<CommandInput::ItemEntry> CommandInput::items() const {
         e.item = id, e.command = it->command, e.count = n;
         e.selectable = c != nullptr;
         const bool partnerDown = !r.fighter(1 - actor_).alive && r.fighter(1 - actor_).present;
-        if (c && (c->kind == 24 || c->kind == 25) && !pair_ && !partnerDown) e.selectable = false;
+        if (c && (c->kind == 24 || c->kind == 25) && (pair_ || !partnerDown)) e.selectable = false;
         out.push_back(e);
     }
     return out;

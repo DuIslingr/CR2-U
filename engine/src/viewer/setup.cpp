@@ -1815,6 +1815,18 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
 }
 
 namespace {
+// A file copied in by hand installed at a start (installDropped*): under the setup's lock in its game folder, as
+// runSetup's and runPrepare's - a launcher's --prepare, or another window's setup, may be writing the same folder.
+// True: go on - taken, held by this process already, or it can't be taken at all (as runSetup: on without it). False:
+// another process holds it - this start leaves the file (`what`) alone, tried again at the next; the player not held up
+bool dropLock(StepLock& lock, const std::string& folder, const char* what) {
+    if (StepLock::here()) return true;
+    const std::string at = withSlash(folder) + "cr2-prepare.lock";
+    if (lock.take(at)) return true;
+    if (lock.held) return SDL_Log("setup: another setup holds %s - %s left for the next start", at.c_str(), what), false;
+    SDL_Log("setup: no lock can be taken in %s - going on without it (the folder can't be written, or takes no lock)", folder.c_str());
+    return true;
+}
 // A dump's archive copied into vita/ (.zip, .rar, .7z, .vpk - an iPhone has no setup to pick one, a phone's
 // copied over USB): the first not yet unpacked - vita/.unpacked lists those done (name and size) - unpacked
 // into vita/.unpack/, this game's parts alone; that folder ("" none). `archive` its name
@@ -1871,6 +1883,8 @@ std::string unpackDroppedVitaArchive(const SetupGame& g, const std::string& v, s
 bool installDroppedVita(const SetupGame& g, const std::string& folder, SetupResult& out, bool quiet) {
     const std::string v = withSlash(folder) + "vita/";
     if (!isDir(v)) return false;
+    StepLock lock; // (before an archive is unpacked into vita/.unpack/)
+    if (!dropLock(lock, folder, "a Vita dump in vita/")) return false;
     VitaInstall in;
     std::string unpacked, archive, line; // (a dump's archive copied in: unpacked first, gone after; `line` its .unpacked entry)
     auto listed = [&] { // (once)
@@ -1931,6 +1945,8 @@ bool installDroppedVita(const SetupGame& g, const std::string& folder, SetupResu
 bool installDroppedIpa(const SetupGame& g, const std::string& folder, bool quiet) {
     const std::string t = withSlash(folder) + "ios/";
     if (!isDir(t)) return false;
+    StepLock lock; // (before its list is read: written back whole)
+    if (!dropLock(lock, folder, "an .ipa in ios/")) return false;
     // each .ipa there unpacked once - ios/.unpacked lists those done (name and size) -, not where an
     // unpacked .app the game reads is there already (put in by hand, or the setup's)
     const std::string listPath = t + ".unpacked";
@@ -1992,6 +2008,8 @@ bool installDroppedPatch(const SetupGame& g, const std::string& folder, bool qui
     if (!g.patchOk) return false;
     const std::string t = withSlash(folder) + "translation/";
     if (!isDir(t)) return false;
+    StepLock lock; // (before its list is read: written back whole)
+    if (!dropLock(lock, folder, "a fan translation's archive in translation/")) return false;
     // each .rar / .zip / .7z there unpacked once - translation/.unpacked lists those done (name and
     // size): the English one's and the Spanish one's both, one dropped in after the other too
     const std::string listPath = t + ".unpacked";

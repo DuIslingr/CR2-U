@@ -1,11 +1,11 @@
-// The Prequel Trilogy's vita/PCSG00457/ shared with the other ports (one game folder: an AppImage's, /Applications):
-// a CR2 Vita setup keeps CR1-U's, CRO-U's and CR3-U's folders and programs there and lists them in
-// PCSG00457.carried while they are in its staged copy, a publish that fails puts them back, a run cut short is
-// recovered from that list alone (any game's, CR2's own too; no list - nothing put in place), a lone PCSG00457.old
-// goes back before the carry, a stale list never outlives a setup, and a PCSG00457/ without CR2 in it isn't CR2's
-// copy. The game's own setup takes --prepare's lock (one held: refused, nothing touched) and recovers what a run cut
-// short left before it starts. Synthetic files alone, in a temp folder; the setup answered as --prepare answers it (no
-// windows)
+// The Prequel Trilogy's vita/PCSG00457/ shared with the other ports (one game folder: an AppImage's, /Applications): a
+// CR2 Vita setup keeps CR1-U's, CRO-U's and CR3-U's folders and programs there and lists them in PCSG00457.carried
+// while they are in its staged copy, a publish that fails puts them back, a run cut short is recovered from that list
+// alone (any game's, CR2's own too; no list - nothing put in place), a lone PCSG00457.old goes back before the carry, a
+// stale list never outlives a setup, and a PCSG00457/ without CR2 in it isn't CR2's copy. The game's own setup takes
+// --prepare's lock (one held: refused, nothing touched) and recovers what a run cut short left before it starts; a file
+// copied in by hand is installed under the same lock. Synthetic files alone, in a temp folder; the setup answered as
+// --prepare answers it (no windows)
 #include "viewer/setup.hpp"
 #include "assets/release.hpp"
 
@@ -155,6 +155,27 @@ int main() {
     }
 #endif
     fs::remove_all(fs::u8path(game + "ios"), ec), fs::remove_all(fs::u8path(game + "android"), ec), fs::remove_all(fs::u8path(game + "translation"), ec);
+
+    // a file copied in by hand, installed at a start (installDroppedIpa - Vita and Patch alike): under the same lock - one
+    // held, the file left for the next start (not even listed as tried); let go of, tried (a broken .ipa: listed, said once)
+    put(game + "ios/broken.ipa");
+    {
+        const std::string lockFile = game + "cr2-prepare.lock";
+#ifdef _WIN32
+        std::ofstream holder(fs::u8path(lockFile));
+        const bool held = holder.good();
+#else
+        const int holder = open(lockFile.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        const bool held = holder >= 0 && flock(holder, LOCK_EX | LOCK_NB) == 0;
+#endif
+        check(held, "fixture: the setup's lock held");
+        check(!cr2::installDroppedIpa(g, game, true) && !has(game + "ios/.unpacked"), "a held lock: the dropped .ipa left for the next start");
+#ifndef _WIN32
+        if (holder >= 0) close(holder);
+#endif
+    }
+    check(!cr2::installDroppedIpa(g, game, true) && read(game + "ios/.unpacked").find("broken.ipa") != std::string::npos, "let go of: the dropped .ipa tried");
+    fs::remove_all(fs::u8path(game + "ios"), ec);
 
 #ifndef _WIN32
     // a publish that fails (a stale PCSG00457.old that can't be removed - its rename onto it refused): the carried put back

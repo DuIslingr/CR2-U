@@ -742,9 +742,9 @@ bool Viewer::saveExists(const char* file) { // (an empty one: DeleteCont's - non
 // Exist_GameData / Load_GameData). Left on disk as it is: a later write keeps it aside first (keepUnreadable). A
 // departure: the original's Load_ContData didn't look at GameData_Load's false (CRC) - the game went on with the work
 // as it was
-static bool contUnreadable(std::string* why = nullptr) {
+bool Viewer::contUnreadable(std::string* why) {
     std::string text;
-    if (std::FILE* f = std::fopen(Viewer::savePath("cont.txt").c_str(), "rb")) {
+    if (std::FILE* f = std::fopen(savePath("cont.txt").c_str(), "rb")) {
         char buf[4096];
         for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
         std::fclose(f);

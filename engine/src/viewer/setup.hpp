@@ -70,7 +70,9 @@ bool runSetup(const SetupGame& game, const std::string& folder, const std::strin
 // folder as it was dumped (app/, addcont/ beside it), the app folder or ux0 -, its files still
 // encrypted: decrypted into vita/<id>/ (the trilogy's PCSG00457/) as runSetup would, with a progress
 // window; what went wrong said in a message (`quiet`: logged alone). Nothing to do - no dump there,
-// or one decrypted already -: false at once. `out.vita`: this game's folder in it
+// or one decrypted already -: false at once. `out.vita`: this game's folder in it. It and the two below
+// run under the setup's lock (<folder>/cr2-prepare.lock, as runSetup): held by another process - false,
+// the file left for the next start
 bool installDroppedVita(const SetupGame& game, const std::string& folder, SetupResult& out, bool quiet = false);
 
 // An iOS release's .ipa copied by hand into the game folder's ios/: its Payload/<name>.app unpacked

@@ -53,7 +53,11 @@ public class GameActivity extends SDLActivity {
         CappedScroll(Context context, int cap) { super(context); this.cap = cap; }
         @Override
         protected void onMeasure(int widthSpec, int heightSpec) {
-            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+            // (never taller than the parent allows either, when it sets a limit)
+            int limit = cap;
+            if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED)
+                limit = Math.min(cap, MeasureSpec.getSize(heightSpec));
+            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
         }
     }
 

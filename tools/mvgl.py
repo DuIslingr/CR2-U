@@ -79,6 +79,9 @@ class Mvgl:
             self.names.append((name, ext))
         data = self.f.read(12 * self.dataCount)
         self.data = [struct.unpack_from('<III', data, 12 * i) for i in range(self.dataCount)]
+        # (where an entry may lie: the archive's declared end - an Android OBB has bytes after it - and the file's)
+        self.f.seek(0, os.SEEK_END)
+        self.end = min(self.total, self.f.tell())
 
     def files(self):
         """(full name, offset, size, stored size) per tree entry with data"""
@@ -92,12 +95,21 @@ class Mvgl:
         return out
 
     def read(self, off, stored):
+        if off + stored > self.end:
+            raise ValueError(f'entry at {off:#x}, {stored} bytes: past the archive\'s end ({self.end:#x})')
         self.f.seek(off)
-        return self.f.read(stored)
+        b = self.f.read(stored)
+        if len(b) != stored:
+            raise ValueError(f'entry at {off:#x}: {len(b)} of its {stored} bytes')
+        return b
 
     def decoded(self, off, size, stored):
+        """the entry's bytes, decoded: exactly `size` of them, else a ValueError (never cut short)"""
         b = self.read(off, stored)
-        return b if stored == size else undoboz(b)
+        out = b if stored == size else undoboz(b)
+        if len(out) != size:
+            raise ValueError(f'entry at {off:#x} decodes to {len(out)} bytes, not {size}')
+        return out
 
 
 def main(argv):
@@ -147,13 +159,33 @@ def main(argv):
         args = [a for a in argv[3:] if a != '--raw']
         out = args[0]
         pat = args[1] if len(args) > 1 else None
+        root = os.path.realpath(out)
+        bad = 0
         for n, off, size, stored in arc.files():
             if pat and not fnmatch.fnmatch(n, pat):
                 continue
-            p = os.path.join(out, n.replace('\\', '/'))
-            os.makedirs(os.path.dirname(p) or '.', exist_ok=True)
-            with open(p, 'wb') as w:
-                w.write(arc.read(off, stored) if raw else arc.decoded(off, size, stored))
+            # (the archive names the file: never a rooted path or a .. - it stays inside the out folder)
+            parts = n.replace('\\', '/').split('/')
+            p = os.path.realpath(os.path.join(root, *parts))
+            if (n.startswith(('/', '\\')) or any(x in ('', '.', '..') for x in parts) or ':' in n
+                    or os.path.commonpath([root, p]) != root):
+                print('skipped (a name outside the folder):', n)
+                bad += 1
+                continue
+            try:
+                data = arc.read(off, stored) if raw else arc.decoded(off, size, stored)
+            except (ValueError, IndexError, struct.error) as e:
+                print('bad', n, e)
+                bad += 1
+                continue
+            # (decoded first, written beside it, then put in its place: a copy already there kept on a failure)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            tmp = p + '.part'
+            with open(tmp, 'wb') as w:
+                w.write(data)
+            os.replace(tmp, p)
+        if bad:
+            return 1
     else:
         print(__doc__)
         return 1

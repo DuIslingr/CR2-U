@@ -6,7 +6,9 @@
 //@category ChaosRings
 
 import java.io.BufferedReader;
-import java.io.FileReader;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import ghidra.app.script.GhidraScript;
@@ -27,7 +29,8 @@ public class ApplyNames extends GhidraScript {
         SymbolTable st = currentProgram.getSymbolTable();
         DemanglerOptions dopts = new DemanglerOptions();
         int named = 0, demangled = 0, skipped = 0, low = 0;
-        try (BufferedReader r = new BufferedReader(new FileReader(args[0]))) {
+        // (UTF-8, as match_functions.py / combine_names.py write it: not the JVM's default charset)
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(args[0]), StandardCharsets.UTF_8))) {
             String line = r.readLine(); // header
             while ((line = r.readLine()) != null) {
                 String[] c = line.split("\t", -1);

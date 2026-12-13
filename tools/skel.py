@@ -10,7 +10,10 @@ edgeAnimLocalJointsToWorldMatrices3x4.
             +0x20 self-relative offset: joint name hashes (u32 each)
             +0x40 the hierarchy: groups of 4 (joint, parent) u16 pairs; parent & 0x7fff >= 0x4000:
                   a root (the figure's root transform); bit 0x8000 clear: divide by the parent's
-                  scale (scale compensation)
+                  scale (scale compensation) - as edgeAnimLocalJointsToWorldMatrices3x4, the
+                  unanimated path, reads it, which the inverse binds agree with (the iPad's: 8140
+                  joints match so, 8133 the other way). The game's animated figures read the bit the
+                  other way (engine/src/assets/skeleton.cpp, docs/FORMATS.md)
   world = parent world * local; skinning matrix = world * inverse bind (3x4, row-major, the
   translation in the 4th column: what MatrixPalette's rows hold)
 
@@ -18,6 +21,7 @@ edgeAnimLocalJointsToWorldMatrices3x4.
                                    base-pose world * inverse bind = identity (the base pose is the
                                    bind pose but where a figure's is posed otherwise)
 """
+import math
 import os
 import struct
 import sys
@@ -73,7 +77,7 @@ def world(joints, pose, links):
             continue
         ps = pose[parent][2]
         local = mat_trs(q, t, s)
-        if not (p & 0x8000):  # scale compensation: the parent's scale undone for the child
+        if not (p & 0x8000):  # scale compensation (the unanimated path's reading): the parent's scale undone for the child
             local = [[local[r][c] for c in range(3)] + [local[r][3]] for r in range(3)]
             inv = [1 / x if x else 0.0 for x in ps]  # (zero-scaled, hidden joints: the game gets infinities)
             local = [[local[r][c] * inv[r] for c in range(3)] + [local[r][3]] for r in range(3)]
@@ -97,7 +101,7 @@ def main(argv):
     a = mvgl.Mvgl(argv[2])
     files = {n: f for n, *f in a.files()}
     names = [argv[3]] if len(argv) > 3 else sorted(n[:-5] for n in files if n.endswith('.skel'))
-    figures = joints_used = joints_bind = 0
+    figures = joints_used = joints_bind = nonfinite = 0
     off = {}
     for n in names:
         if n + '.geom' not in files:
@@ -122,15 +126,20 @@ def main(argv):
         for j in sorted(x for x in used if x < joints):
             inv = inverse_bind(g, ib, j)
             m = mul(W[j], inv)
-            err = max(abs(m[r][c] - (1.0 if r == c else 0.0)) for r in range(3) for c in range(4))
             joints_used += 1
+            if not all(math.isfinite(v) for row in m for v in row):  # (a NaN is no match: max() could pass it over)
+                nonfinite += 1
+                off[n] = off.get(n, 0) + 1
+                continue
+            err = max(abs(m[r][c] - (1.0 if r == c else 0.0)) for r in range(3) for c in range(4))
             if err <= 1e-3:
                 joints_bind += 1
             else:
                 off[n] = off.get(n, 0) + 1
     print(f'{figures} figures, {joints_used} skinned joints: {joints_bind} with base pose * inverse bind = identity '
           f'({100.0 * joints_bind / max(joints_used, 1):.1f}%); the others in {len(off)} figures, e.g. '
-          + ', '.join(f'{k} ({v})' for k, v in sorted(off.items(), key=lambda kv: -kv[1])[:8]))
+          + ', '.join(f'{k} ({v})' for k, v in sorted(off.items(), key=lambda kv: -kv[1])[:8])
+          + (f'; {nonfinite} not finite' if nonfinite else ''))
     return 0
 
 

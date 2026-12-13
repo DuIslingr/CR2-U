@@ -5,7 +5,8 @@ Usage: combine_names.py out.tsv label1=table1.tsv label2=table2.tsv ...
 
 Each target function takes the name its sources agree on; with only one source, that one's; when
 they disagree, the higher-scored one, marked as disputed (ApplyNames calls it low confidence).
-A mangled name is kept from any source naming it the same. out.tsv has match_functions.py's
+A mangled name: the chosen row's own; else one the sources naming it the same agree on (Mach-O's extra _
+aside) - overloads share a name, so sources naming it alike with different signatures are a dispute. out.tsv has match_functions.py's
 columns plus "source" (which builds and their entries), as ApplyNames.java reads it.
 """
 import csv
@@ -25,7 +26,12 @@ with open(out_path, 'w', encoding='utf-8') as out:
         have = [(label, t[e]) for label, t in tables if e in t]
         names = {r['name'] for _, r in have}
         best_label, best = max(have, key=lambda lr: float(lr[1]['score']))
-        if len(have) > 1 and len(names) == 1:
+        same = [r for _, r in have if r['name'] == best['name']]
+        sigs = {r['mangled'][1:] if r['mangled'].startswith('__Z') else r['mangled'] for r in same if r['mangled']}
+        if len(have) > 1 and len(names) == 1 and len(sigs) > 1:  # (one name, overloads: not agreement)
+            how, kind = 'disputed: ' + ', '.join(f"{l} {r['mangled'] or r['name']}" for l, r in have), 'disputed'
+            score = float(best['score'])
+        elif len(have) > 1 and len(names) == 1:
             how, kind = 'agreeing builds', 'agreed'
             score = max(float(r['score']) for _, r in have)
         elif len(have) == 1:
@@ -35,7 +41,9 @@ with open(out_path, 'w', encoding='utf-8') as out:
             how, kind = 'disputed: ' + ', '.join(f"{l} {r['name']}" for l, r in have), 'disputed'
             score = float(best['score'])
         counts[kind] += 1
-        mangled = next((r['mangled'] for _, r in have if r['name'] == best['name'] and r['mangled']), '')
+        mangled = best['mangled'] or (next(iter(sigs)) if len(sigs) == 1 else '')
+        if mangled and not best['mangled']:  # (borrowed: in the chosen row's own form)
+            mangled = next(r['mangled'] for r in same if r['mangled'])
         source = ' and '.join(f"{l} @ 0x{r['entry_101'].lstrip('0')}" for l, r in have if r['name'] == best['name'])
         out.write(f"{e}\t{best['entry_101']}\t{best['name']}\t{mangled}\t{how}\t{score:.2f}\t{source}\n")
 print(f"{len(entries)} functions: {counts['agreed']} named alike by several builds, {counts['single']} by one, "

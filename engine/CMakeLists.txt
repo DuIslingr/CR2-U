@@ -38,10 +38,14 @@ target_compile_options(squirrel2 PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w -fno
 
 # The port's own interface text in other languages (platform/ui_text.hpp): lang/<code>.po built in (cr2uitext, below)
 file(GLOB UI_TEXT_CATALOGS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/lang/*.po)
+# (the catalogs' list as a file, rewritten only when it changes: a .po removed reruns the embedding too -
+# a removed input alone does not make the output stale, and the catalog stayed built in)
+string(REPLACE ";" "\n" ui_text_list "${UI_TEXT_CATALOGS}")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ui_text_catalogs.list CONTENT "${ui_text_list}\n" @ONLY)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ui_text_catalogs.cpp
     COMMAND ${CMAKE_COMMAND} -DLANG_DIR=${CMAKE_CURRENT_SOURCE_DIR}/lang -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ui_text_catalogs.cpp
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_lang.cmake
-    DEPENDS ${UI_TEXT_CATALOGS} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_lang.cmake
+    DEPENDS ${UI_TEXT_CATALOGS} ${CMAKE_CURRENT_BINARY_DIR}/ui_text_catalogs.list ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_lang.cmake
     COMMENT "Interface text catalogs (lang/*.po)")
 
 # Core library: everything that is not an app entry point, so tools can reuse it
@@ -277,7 +281,9 @@ endif()
 if(NOT Vulkan_FOUND AND MINGW AND CMAKE_CROSSCOMPILING)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/mingw-vulkan.cmake) # (llvm-mingw: no Vulkan SDK)
 endif()
-find_program(GLSLC glslc HINTS ${Vulkan_GLSLC_EXECUTABLE})
+# (HINTS takes folders: FindVulkan's glslc is a file's path - its folder, for an SDK's glslc not on PATH)
+get_filename_component(cr_glslc_dir "${Vulkan_GLSLC_EXECUTABLE}" DIRECTORY)
+find_program(GLSLC glslc HINTS ${cr_glslc_dir})
 set(CR_VULKAN OFF)
 if(Vulkan_FOUND AND GLSLC AND NOT ANDROID) # (Android: GLES 3; iOS: MoltenVK, GLES 3 the fallback)
     set(CR_VULKAN ON)
@@ -341,6 +347,11 @@ if(Vulkan_FOUND AND GLSLC AND NOT ANDROID) # (Android: GLES 3; iOS: MoltenVK, GL
     message(STATUS "Renderer: Vulkan ${Vulkan_VERSION} (the default) and OpenGL")
 else()
     message(STATUS "Renderer: OpenGL only (Vulkan loader or glslc not found)")
+endif()
+# (DLSS needs the Vulkan renderer: dlss.cmake's own check does not run without it)
+option(CR_DLSS_REQUIRED "Fail if the DLSS SDK is not found (CI's DLSS check)" OFF)
+if(CR_DLSS_REQUIRED AND NOT CR_DLSS)
+    message(FATAL_ERROR "DLSS: CR_DLSS_REQUIRED, but no DLSS (the Vulkan renderer is off: no Vulkan loader or glslc)")
 endif()
 
 # The shaders' shared GLSL as C++ strings, for the GL device (Vulkan's are compiled by glslc)

@@ -447,6 +447,14 @@ void Fsr3::run(VkCommandBuffer cmd, const Pass& p, const VkDescriptorImageInfo* 
                          nullptr, 0, nullptr);
 }
 
+void Fsr3::submitted(bool accepted) {
+    // (only the frame that recorded the set-up: images set up by an earlier, submitted frame may be in use
+    // by it still, and aren't laid out again)
+    if (!accepted && setUpPending_) firstExecution_ = true;
+    if (!accepted && lutPending_) lutUploaded_ = false;
+    setUpPending_ = lutPending_ = false;
+}
+
 void Fsr3::dispatch(VkCommandBuffer cmd, int slot, const Fsr3Inputs& in) {
     if (!device_ || !renderW_) return;
     const bool odd = resourceFrameIndex_ & 1;
@@ -484,6 +492,7 @@ void Fsr3::dispatch(VkCommandBuffer cmd, int slot, const Fsr3Inputs& in) {
                              0, nullptr);
     }
     if (firstExecution_) {
+        setUpPending_ = true;
         std::vector<VkImageMemoryBarrier> bs;
         for (Image& img : images_) {
             VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -513,7 +522,7 @@ void Fsr3::dispatch(VkCommandBuffer cmd, int slot, const Fsr3Inputs& in) {
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         region.imageExtent = {128, 1, 1};
         vkCmdCopyBufferToImage(cmd, staging_, images_[kLanczos].image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
-        lutUploaded_ = true;
+        lutUploaded_ = true, lutPending_ = true;
     }
     const int accumSrv = odd ? kAccum2 : kAccum1, accumUav = odd ? kAccum1 : kAccum2;
     const int upscaledSrv = odd ? kUpscaled2 : kUpscaled1, upscaledUav = odd ? kUpscaled1 : kUpscaled2;

@@ -234,6 +234,8 @@ public:
         }
         for (VkSemaphore s : presentSems_) vkDestroySemaphore(device_, s, nullptr);
         presentSems_.clear();
+        for (VkSemaphore s : spentAcquired_) vkDestroySemaphore(device_, s, nullptr);
+        spentAcquired_.clear();
         for (auto& t : textures_)
             if (t.live) freeTexture(t);
         if (readback_.buffer) {
@@ -507,6 +509,10 @@ public:
             // Sub-pixel jitter: Halton (2, 3) over the upscaler's phase count
             const int phases = Fsr3::jitterPhaseCount(sw, w);
             Fsr3::jitter(int(jitterIndex_++ % uint32_t(std::max(phases, 1))), phases, jitter_[0], jitter_[1]);
+            // (the last frame's upscaler refused this size - MetalFX's scaler, FSR 4, DLSS not made for it -: the
+            // scene is stretched over the frame instead, steady, not jittered; the upscaler is still asked each
+            // frame, and jitters again from the frame after the one it runs)
+            if (fellBack_) jitter_[0] = jitter_[1] = 0;
             beginScenePass();
         } else {
             jitter_[0] = jitter_[1] = 0;
@@ -720,6 +726,7 @@ public:
             done = dlss_.evaluate(cmd_, in);
         }
         historyReset_ = !done; // (an encode that didn't run: the next one starts its history afresh)
+        fellBack_ = !done;
         if (!done) { // no upscaler after all: the scene stretched over the frame
             barrier(cmd_, sceneColor_, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                     VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT,
@@ -860,6 +867,7 @@ public:
             si.pSignalSemaphores = &presentSems_[image];
         }
         const VkResult submitted = vkQueueSubmit(queue_, 1, &si, f.fence);
+        fsr_.submitted(submitted == VK_SUCCESS); // (a refused frame's FSR 3.1 set-up never ran: done again next frame)
         if (submitted != VK_SUCCESS) {
             // Refused (out of memory, a lost device): the slot's fence - reset in beginFrame - and an acquired
             // image's semaphore would never be signalled, so the slot's next wait would hang for ever and its
@@ -875,6 +883,14 @@ public:
                 fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
                 f.fence = VK_NULL_HANDLE;
                 ok(vkCreateFence(device_, &fi, nullptr, &f.fence));
+                // (the acquire's semaphore, then, waited on by nothing: still to be signalled, or signalled - the
+                // slot's next acquire can't take it. A new one; the old one kept, unused, until shutdown - nothing
+                // tells when that signal lands, and one waited on by nobody can't be destroyed before it does)
+                if (image != UINT32_MAX) {
+                    VkSemaphoreCreateInfo sci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+                    VkSemaphore fresh = VK_NULL_HANDLE;
+                    if (ok(vkCreateSemaphore(device_, &sci, nullptr, &fresh))) spentAcquired_.push_back(f.acquired), f.acquired = fresh;
+                }
             }
             if (image != UINT32_MAX) swapchainDirty_ = true, image = UINT32_MAX;
         }
@@ -2005,11 +2021,16 @@ private:
         if (!ok(vkQueueSubmit(queue_, 1, &si, uploadFence_))) return false;
         // Submitted: the callers free what it uses (the upload's image and staging) on a false, so false only once
         // it is done or the device is lost (nothing runs then) - a wait that failed (out of memory) says nothing of
-        // the copy, so it is waited on again, and the whole device at worst
+        // the copy, so it is waited on again, and the whole device at worst - whose answer is the copy's (idle: done).
+        // Until one of them says done or lost, nothing it uses is let go: the waits go on
         VkResult r = VK_SUCCESS;
         for (int tries = 0; tries < 8; ++tries)
             if ((r = vkWaitForFences(device_, 1, &uploadFence_, VK_TRUE, UINT64_MAX)) == VK_SUCCESS || r == VK_ERROR_DEVICE_LOST) break;
-        if (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST) vkDeviceWaitIdle(device_);
+        if (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST) r = vkDeviceWaitIdle(device_);
+        while (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST) {
+            SDL_Delay(1);
+            r = vkWaitForFences(device_, 1, &uploadFence_, VK_TRUE, UINT64_MAX);
+        }
         return ok(r);
     }
 
@@ -2283,6 +2304,7 @@ private:
     VkExtent2D swapExtent_{};
     std::vector<VkImage> swapImages_;
     std::vector<VkSemaphore> presentSems_;
+    std::vector<VkSemaphore> spentAcquired_; // (frame slots' acquire semaphores no submit waited on: destroyed at shutdown)
     struct {
         VkBuffer buffer = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -2362,6 +2384,7 @@ private:
                 sceneReactiveView_ = VK_NULL_HANDLE;
     Alloc sceneColorMem_, sceneDepthMem_, sceneMotionMem_, sceneReactiveMem_;
     bool inScene_ = false, historyReset_ = true;
+    bool fellBack_ = false; // (the last frame's upscaler didn't run - a size it refuses -: the scene stretched instead)
     bool uiPass_ = false; // (endScene to the next beginFrame: the UI's draws, their art not made Sharp)
     int passW_ = 0, passH_ = 0;        // the render pass being recorded
     float vpW_ = 1, vpH_ = 1;          // the current viewport

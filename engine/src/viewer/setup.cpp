@@ -123,6 +123,9 @@ std::string asideOf(std::string p) {
 }
 bool publish(const std::string& part, const std::string& done) {
     const std::string old = asideOf(done);
+    // (an <done>.old with no <done>: the only copy, a step cut short between its two renames left it - put back
+    // first, then kept aside as any earlier one; not removed unseen. Back in place it can't be: nothing done)
+    if (exists(old) && !exists(done) && !SDL_RenamePath(old.c_str(), done.c_str())) return false;
     if (exists(old)) removeTree(old);
     const bool had = exists(done);
     if (had && !SDL_RenamePath(done.c_str(), old.c_str())) return false;
@@ -633,7 +636,7 @@ bool unpackIpa(const std::string& ipa, const std::string& folder, std::string& a
     if (!ok) return removeTree(part), false;
     // (not the game: said before an earlier unpacking of the same name is touched - it's kept)
     if (usable && !usable(part)) return removeTree(part), fail(error, std::string(), Failed::NotInIt);
-    if (!publish(part, done)) return removeTree(part), fail(error, trf("{0}: can't be made", {done}), Failed::CantBe); // (an earlier unpacking of the same: replaced)
+    if (!publish(part, done)) return removeTree(part), fail(error, trf("{0}: can't be made", {done}), Failed::CantBeWritten); // (an earlier unpacking of the same: replaced. The folder's failure, not the .ipa's: tried again at the next start)
     app = done;
     return true;
 }
@@ -832,7 +835,7 @@ std::string unpackPatch(const SetupGame& g, const std::string& archive, const st
     const bool moved = publish(own, done); // (an earlier one of its language kept until this one is in)
     if (moved && named != g.vitaId && isDir(older) && patchDir(g, older) == named) removeTree(older); // (an earlier version's translation/<id>/ of this one's language)
     if (isDir(u)) removeTree(u);
-    if (!moved) return fail(error, trf("{0}: can't be made", {done}), Failed::CantBe), std::string();
+    if (!moved) return fail(error, trf("{0}: can't be made", {done}), Failed::CantBeWritten), std::string(); // (the folder's failure: the archive tried again at the next start)
     return done;
 }
 
@@ -1862,23 +1865,34 @@ struct StepLock {
 #endif
 };
 // what a step cut short left half made in the game folder: the picks' .picked/, the copies' <name>.part, vita/.unpack/ -
-// and what it had put aside (<name>.old: publish's, the Android files'): put back where nothing took its place, else gone
-void removeLeftovers(const std::string& root) {
+// and what it had put aside (<name>.old: publish's, the Android files'): put back where nothing took its place, else gone.
+// One that can't be put back where nothing took its place is the only copy: kept, and false - the step goes no further.
+// The Android files are one set (runSetup removes their .old only once the whole set is the game's), so an .old there
+// is a set never finished: each put back over the file that replaced it - not kept or dropped a file at a time, which
+// left a new APK with the old OBB and the old APK gone
+bool removeLeftovers(const std::string& root) {
+    bool kept = true;
     if (isDir(root + ".picked")) removeTree(root + ".picked/");
     for (const char* kind : {"ios", "android", "vita", "translation"}) {
         const std::string dir = root + kind + "/";
+        const bool set = std::string(kind) == "android";
         int count = 0;
         char** names = SDL_GlobDirectory(dir.c_str(), "*", 0, &count);
         for (int k = 0; names && k < count; ++k) {
             const std::string n = names[k], p = dir + n;
-            if (endsWith(n, ".old") && n.size() > 4 && !exists(dir + n.substr(0, n.size() - 4)) && SDL_RenamePath(p.c_str(), (dir + n.substr(0, n.size() - 4)).c_str()))
+            if (endsWith(n, ".old") && n.size() > 4 && (set || !exists(dir + n.substr(0, n.size() - 4)))) {
+                const std::string live = dir + n.substr(0, n.size() - 4);
+                if (!SDL_RenamePath(p.c_str(), live.c_str()))
+                    kept = false, std::printf("%s can't be put back as %s (%s) - it is kept; set up again once the folder can be written.\n", p.c_str(), baseName(live).c_str(), SDL_GetError());
                 continue;
+            }
             if (!endsWith(n, ".part") && !endsWith(n, ".old") && n != ".unpack") continue;
             if (isDir(p)) removeTree(withSlash(p));
             else SDL_RemovePath(p.c_str());
         }
         SDL_free(names);
     }
+    return kept;
 }
 // the files of an Android release in a folder (the OBB, the APKs, an .xapk or .apks)
 std::string androidIn(const std::string& dir) {
@@ -1920,7 +1934,7 @@ std::string fileIn(const std::string& dir) {
 } // namespace
 
 int runPrepare(const SetupGame& g, const std::string& copy, const std::string& folder, const std::string& fallback,
-               const std::function<bool()>& haveCopy) {
+               const std::function<bool(const std::string& root)>& haveCopy) {
     std::string root = withSlash(folder);
     SDL_CreateDirectory(root.c_str());
     StepLock lock;
@@ -1935,11 +1949,11 @@ int runPrepare(const SetupGame& g, const std::string& copy, const std::string& f
         std::printf("Another setup of %s is running in %s, or the folder can't be written. Wait for it to end, then set up again.\n", g.title, root.c_str());
         return 1;
     }
-    removeLeftovers(root); // (the lock was free: no step runs - a cancelled one's half-made copy goes)
+    if (!removeLeftovers(root)) return 1; // (the lock was free: no step runs - a cancelled one's half-made copy goes; a copy it can't put back stops it, kept)
     // cancelled (Ctrl+C, a launcher's stop): exit code 3 - the half-made copy goes at the next start, the lock with the process
     std::signal(SIGINT, [](int) { std::_Exit(3); });
     std::signal(SIGTERM, [](int) { std::_Exit(3); });
-    if (exists(done) && haveCopy()) return std::printf("progress 1 Already set up\n"), 0;
+    if (exists(done) && haveCopy(root)) return std::printf("progress 1 Already set up\n"), 0;
     SDL_RemovePath(done.c_str()); // (written again once the copy is in place)
     auto finished = [&] {
         std::FILE* f = std::fopen(done.c_str(), "wb"); // (not written: "Already set up" would never be said - the setup failed)
@@ -1953,7 +1967,7 @@ int runPrepare(const SetupGame& g, const std::string& copy, const std::string& f
         return 0;
     };
     if (copy.empty()) {
-        if (haveCopy()) return finished(); // (put in its folder by hand)
+        if (haveCopy(root)) return finished(); // (put in its folder by hand)
         std::printf("No copy of %s was given: choose your iPad .ipa, your Android APK and OBB (or .xapk), or your Vita game.\n", g.title);
         return 2; // (bad arguments)
     }
@@ -1988,7 +2002,7 @@ int runPrepare(const SetupGame& g, const std::string& copy, const std::string& f
     std::fflush(stdout);
     SetupResult out;
     if (runSetup(g, root, fallback, out)) { // (the copy taken as the game: one the port can't then read is the setup's failure - an unpacking that failed)
-        if (haveCopy()) return finished();
+        if (haveCopy(root)) return finished();
         std::printf("%s was set up, but it can't be read where it was put (see the lines above).\n", baseName(copy).c_str());
         return 1;
     }

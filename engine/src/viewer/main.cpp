@@ -1096,9 +1096,18 @@ int main(int argc, char** argv) {
     if (prepareArg) { // the setup step (RecompLauncher's): the copy into the game folder - its {data} - without a window
         startUiText();
         const std::vector<std::string> places = dataPlaces();
-        auto haveCopy = [&] { // (an .xapk / .apks copied in: unpacked here, not on the first start)
-            std::vector<std::string> failed; // (one that can't be unpacked: not ready - an older copy there isn't the one asked for)
-            for (const std::string& place : places)
+        auto haveCopy = [&](const std::string& root) { // (an .xapk / .apks copied in: unpacked here, not on the first start)
+            // (one that can't be unpacked in the folder set up: not ready - an older copy there isn't the one asked for.
+            // One in another of the places is said, but doesn't hold this one back - as a start, which goes on to
+            // the copy it finds; all of them do where the folder set up isn't one of the places)
+            auto same = [](const std::string& a, const std::string& b) {
+                std::error_code ec;
+                return a == b || std::filesystem::equivalent(std::filesystem::u8path(a), std::filesystem::u8path(b), ec);
+            };
+            const bool listed = std::any_of(places.begin(), places.end(), [&](const std::string& p) { return same(p, root); });
+            bool held = false;
+            for (const std::string& place : places) {
+                std::vector<std::string> failed;
                 cr2::unpackAndroidBundles(place + "android", [](const std::string& what, double f) {
                     static Uint64 last = 0;
                     if (f < 1 && SDL_GetTicks() - last < 500) return;
@@ -1106,8 +1115,10 @@ int main(int argc, char** argv) {
                     std::printf("progress %.3f Unpacking %s\n", std::clamp(f, 0.0, 1.0), what.c_str());
                     std::fflush(stdout);
                 }, &failed);
-            for (const std::string& f : failed) std::printf("%s could not be unpacked (is there room? about 1 GB for the OBB)\n", f.c_str());
-            return failed.empty() && !cr2::resolveArchive(cr2::defaultArchive(places)).empty();
+                for (const std::string& f : failed) std::printf("%s could not be unpacked into %sandroid/unpacked (is there room? about 1 GB for the OBB)\n", f.c_str(), place.c_str());
+                if (!failed.empty() && (!listed || same(place, root))) held = true;
+            }
+            return !held && !cr2::resolveArchive(cr2::defaultArchive(places)).empty();
         };
         return cr2::runPrepare(cr2SetupGame(), gameArg, places.empty() ? Viewer::profileFolder() : places.front(), Viewer::profileFolder(), haveCopy);
     }

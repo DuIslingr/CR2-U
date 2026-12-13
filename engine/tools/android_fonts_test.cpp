@@ -79,8 +79,8 @@ int main() {
         dump("aosp15", r, list);
         check(!list.empty() && rel(r, list[0]) == "/system/fonts/Roboto-Regular.ttf", "AOSP 15: the sans-serif family first");
         check(at(list, r, "/system/fonts/NotoSansCJK-Regular.ttc") == 1, "AOSP 15: the CJK collection next");
-        check(at(list, r, "/system/fonts/NotoSerifCJK-Regular.ttc") > 1, "AOSP 15: the serif stand-in only from the folder scan");
-        check(at(list, r, "/system/fonts/NotoNaskhArabic-Regular.ttf") > 1, "AOSP 15: Arabic only from the folder scan");
+        check(at(list, r, "/system/fonts/NotoSerifCJK-Regular.ttc") > 1 && at(list, r, "/system/fonts/NotoSerifCJK-Regular.ttc") < list.size(), "AOSP 15: the serif stand-in only from the folder scan");
+        check(at(list, r, "/system/fonts/NotoNaskhArabic-Regular.ttf") > 1 && at(list, r, "/system/fonts/NotoNaskhArabic-Regular.ttf") < list.size(), "AOSP 15: Arabic only from the folder scan");
     }
 
     // A phone maker's system: its own families in fonts.xml, the Chinese one on the product partition; Korean

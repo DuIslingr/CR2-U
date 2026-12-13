@@ -1676,6 +1676,9 @@ struct Viewer {
     // user/ beside the program ("" none: a macOS .app in /Applications)
     static std::string portableFolder();
     static std::string savePath(const char* file = "save1.txt");
+    // a save file (save1.txt, cont.txt, system.txt) there that can't be read kept as <name>-unreadable-<time>.txt
+    // before it's written over - false where it can't be (then nothing writes over it)
+    static bool keepUnreadable(const char* file);
     // the scripts' saves (Cr3Save, FieldScript::onSave): the game's as the field's Save does, the
     // continue data (each area's entry - cont.txt, which --continue takes first), that emptied -
     // only as a game is played (--play / --continue, not a capture's)

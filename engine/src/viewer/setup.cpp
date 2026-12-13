@@ -1363,6 +1363,9 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
                 }
                 for (const std::string& f : files) {
                     const std::string to = a + baseName(f);
+                    // (two picks of one name, from two folders: their one .part placed by the first - the file there now
+                    // this try's own, no original: set aside, it would take the real one's .old, and a failure put it back)
+                    if (std::find(made.begin(), made.end(), to) != made.end()) continue;
                     bool cleared = true;
                     if (exists(to)) {
                         if (exists(asideOf(to))) SDL_RemovePath(asideOf(to).c_str());
@@ -1383,9 +1386,22 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
                         char** names = SDL_GlobDirectory(d.c_str(), "*.apk", SDL_GLOB_CASEINSENSITIVE, &count);
                         for (int k = 0; names && k < count && !g.androidOk(a); ++k) {
                             const std::string from = d + names[k], to = a + names[k];
-                            if (fileBytes(from) > (uint64_t(256) << 20) || !copy.file(from, to)) continue; // (an APK, not a game's data)
-                            if (g.androidOk(a)) made.push_back(to);
-                            else SDL_RemovePath(to.c_str());
+                            if (std::find(made.begin(), made.end(), to) != made.end()) continue; // (a pick itself, placed already)
+                            if (fileBytes(from) > (uint64_t(256) << 20) || !copy.file(from, to + ".part")) continue; // (an APK, not a game's data)
+                            // (an earlier APK of that name - a setup's before - kept aside as the picks' replaced files are, not
+                            // copied over: a copy that failed, or didn't make the set whole, removed it)
+                            const bool had = exists(to);
+                            if (had && (SDL_RemovePath(asideOf(to).c_str()), !SDL_RenamePath(to.c_str(), asideOf(to).c_str()))) {
+                                SDL_RemovePath((to + ".part").c_str());
+                                continue;
+                            }
+                            if (SDL_RenamePath((to + ".part").c_str(), to.c_str()) && g.androidOk(a)) {
+                                made.push_back(to);
+                                if (had) aside.push_back(to);
+                                continue;
+                            }
+                            SDL_RemovePath((to + ".part").c_str()), SDL_RemovePath(to.c_str());
+                            if (had) SDL_RenamePath(asideOf(to).c_str(), to.c_str()); // (the one there before, back)
                         }
                         SDL_free(names);
                     }

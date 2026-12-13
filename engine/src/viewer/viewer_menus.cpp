@@ -1510,7 +1510,7 @@ void Viewer::advance(float dt, float sx, float sy, bool run) {
                     ++saveTicks;
                     if (saveStage == 2 && saveTicks >= 4) { // (the choice gone: "Saved", the save)
                         saveFailed = !writeSave();
-                        if (!saveFailed && saveExists("cont.txt") && !crstorage::replaceFile(savePath("cont.txt"), "")) { // (Cr3Util_Delete_ContData)
+                        if (!saveFailed && saveExists("cont.txt") && (!keepUnreadable("cont.txt") || !crstorage::replaceFile(savePath("cont.txt"), ""))) { // (Cr3Util_Delete_ContData)
                             // (not "Saved": the title's Continue would take the older continue data over this save - the
                             // failure shown, saving again clears it)
                             SDL_Log("could not clear continue data");

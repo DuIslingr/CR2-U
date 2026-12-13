@@ -153,6 +153,7 @@ bool Viewer::writeSystem() {
     for (int v : o) text += " " + std::to_string(v);
     text += "\n";
     std::string error;
+    if (!keepUnreadable("system.txt")) return false;
     if (crstorage::replaceFile(savePath("system.txt"), text, &error)) return true;
     SDL_Log("system save failed: %s", error.c_str());
     return false;

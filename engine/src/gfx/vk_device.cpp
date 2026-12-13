@@ -465,7 +465,16 @@ public:
                 if (!targetFailed_) SDL_LogError(SDL_LOG_CATEGORY_RENDER, "Vulkan: a %dx%d frame can't be made - frames skipped", w, h);
                 targetFailed_ = true;
                 ++errors_;
-                vkQueueSubmit(queue_, 0, nullptr, f.fence); // (the slot's fence, reset above, signalled: its next wait returns)
+                // (the slot's fence, reset above, signalled: its next wait returns - refused too (out of memory), it is
+                // made anew, signalled, as endFrame's refused submit does; else nothing would signal it and that wait
+                // would never end)
+                if (vkQueueSubmit(queue_, 0, nullptr, f.fence) != VK_SUCCESS) {
+                    vkDestroyFence(device_, f.fence, nullptr);
+                    VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+                    fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+                    f.fence = VK_NULL_HANDLE;
+                    ok(vkCreateFence(device_, &fi, nullptr, &f.fence));
+                }
                 return;
             }
             targetFailed_ = false;
@@ -1994,7 +2003,14 @@ private:
         si.pCommandBuffers = &cb;
         vkResetFences(device_, 1, &uploadFence_);
         if (!ok(vkQueueSubmit(queue_, 1, &si, uploadFence_))) return false;
-        return ok(vkWaitForFences(device_, 1, &uploadFence_, VK_TRUE, UINT64_MAX));
+        // Submitted: the callers free what it uses (the upload's image and staging) on a false, so false only once
+        // it is done or the device is lost (nothing runs then) - a wait that failed (out of memory) says nothing of
+        // the copy, so it is waited on again, and the whole device at worst
+        VkResult r = VK_SUCCESS;
+        for (int tries = 0; tries < 8; ++tries)
+            if ((r = vkWaitForFences(device_, 1, &uploadFence_, VK_TRUE, UINT64_MAX)) == VK_SUCCESS || r == VK_ERROR_DEVICE_LOST) break;
+        if (r != VK_SUCCESS && r != VK_ERROR_DEVICE_LOST) vkDeviceWaitIdle(device_);
+        return ok(r);
     }
 
     bool createImage(int w, int h, VkFormat format, VkImageUsageFlags usage, VkImage& image, Alloc& mem, int samples = 1) {

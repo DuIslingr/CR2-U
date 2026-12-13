@@ -75,7 +75,8 @@ void bindGameState(ScriptVM& vm, GameState& state) {
     // Cr3UtilGetItem(item, n): its count n more, 0..99; Cr3UtilCheckItem: its count
     vm.setNative("Cr3System", "ItemGet", [&state](NativeCall& c) {
         const int id = c.integer(0);
-        if (id > 0 && id < 300) state.itemCount[id] = static_cast<short>(std::clamp(state.itemCount[id] + c.integer(1, 1), 0, 99));
+        // (the sum taken wide: a script's huge n can't overflow it before the clamp)
+        if (id > 0 && id < 300) state.itemCount[id] = static_cast<short>(std::clamp<long long>(state.itemCount[id] + (long long)c.integer(1, 1), 0, 99));
     });
     vm.setNative("Cr3System", "ItemCheck", [&state](NativeCall& c) {
         const int id = c.integer(0);
@@ -187,6 +188,12 @@ bool GameState::parse(const std::string& text, std::map<std::string, std::string
         return false;
     }
     flags.clear();
+    // (a line whose values every version writes whole, cut or garbled: the save damaged - not
+    // the session before's value kept under the save's others)
+    const auto damaged = [&](const std::string& key) {
+        if (error) *error = "the save's " + key + " line is damaged";
+        return false;
+    };
     std::vector<std::pair<int, int>> oldWork;
     bool hadBonus[9] = {};
     for (short& n : itemCount) n = 0;
@@ -195,13 +202,12 @@ bool GameState::parse(const std::string& text, std::map<std::string, std::string
         std::string key;
         if (!(l >> key)) continue;
         if (key == "flags") {
-            for (int n; l >> n;) // (the flag table grows to fit: past any game's, a damaged number)
-                if (n < 0x10000) setFlag(n, true);
+            for (int n; l >> n;) setFlag(n, true); // (the table grows to fit, up to kFlagLimit: past any game's, a damaged number)
         } else if (key == "work") {
             int k = 0, v = 0;
             if (l >> k >> v && k >= 0 && k < 32) oldWork.push_back({k, v}); // (an older save's: the same values, set after)
         } else if (key == "party") {
-            l >> party[0] >> party[1];
+            if (!(l >> party[0] >> party[1])) return damaged(key);
         } else if (key == "active") {
             int e = 1, t = 1, n = 1;
             l >> active >> e >> t;
@@ -211,12 +217,12 @@ bool GameState::parse(const std::string& text, std::map<std::string, std::string
             active = active == 1 ? 1 : 0, changeEnable = e != 0, tabEnable = t != 0, encountEnable = n != 0, encountSwitch = sw != 0;
         } else if (key == "pairs") {
             int s = -1;
-            if (l >> s && s >= 0 && s < 3) l >> partySets[s][0] >> partySets[s][1];
+            if (l >> s && s >= 0 && s < 3 && !(l >> partySets[s][0] >> partySets[s][1])) return damaged(key);
         } else if (key == "item") {
             int id = 0, n = 0;
             if (l >> id >> n && id > 0 && id < 300) itemCount[id] = static_cast<short>(n);
         } else if (key == "oz") {
-            l >> oz;
+            if (!(l >> oz)) return damaged(key);
         } else if (key == "chara") {
             int c = -1;
             if (!(l >> c) || c < 0 || c >= 9) continue;
@@ -239,12 +245,12 @@ bool GameState::parse(const std::string& text, std::map<std::string, std::string
             int s = -1, lv = 0, e = 0;
             if (l >> s >> lv >> e && s >= 0 && s < 32) sopiaLevel[s] = static_cast<signed char>(lv), sopiaExp[s] = std::clamp(e, 0, 99999999);
         } else if (key == "owned") {
-            l >> sopiaOwned;
+            if (!(l >> sopiaOwned)) return damaged(key);
         } else if (key == "select") {
-            l >> selectDungeon;
+            if (!(l >> selectDungeon)) return damaged(key);
             selectDungeon = std::clamp(selectDungeon, 0, 999);
         } else if (key == "difficulty") {
-            l >> difficulty;
+            if (!(l >> difficulty)) return damaged(key);
             difficulty = std::clamp(difficulty, 0, 999);
         } else if (key == "boxes") {
             l >> boxes.table;
@@ -267,7 +273,7 @@ bool GameState::parse(const std::string& text, std::map<std::string, std::string
         if (!hadBonus[c]) bonus[c] = LevelBonus().at(level[c]);
     // (every line ends in a newline, and every save of every version closes with its extras, map
     // first: with that line here, nothing before it was lost)
-    if (text.empty() || text.back() != '\n' || !extra->count("map")) {
+    if (text.empty() || text.back() != '\n' || !extra || !extra->count("map")) {
         if (error) *error = "the save is incomplete";
         return false;
     }

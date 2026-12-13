@@ -65,7 +65,7 @@ public:
     bool waiting() const;
     bool resume();
     bool hasFunction(const std::string& function) const;
-    // the root table's functions (the script's own and the natives' closures), by name
+    // the root table's script functions (closures - not the natives'), by name
     std::vector<std::string> functions() const;
     // a root-table function's name matching `name` but for case ("" when none)
     std::string findFunction(const std::string& name) const;
@@ -91,6 +91,7 @@ private:
     std::map<std::string, int> stubCalls_;
     std::function<void(const std::string&, NativeCall&)> stubHook_;
     std::deque<Native> natives_; // (their addresses are the closures' free variables)
+    bool dead_ = false;          // (its main waited: never run on, nor called)
     long long callTop_ = 0;      // (the stack's top before a call left waiting)
     friend long stubNativeCalls(ScriptVM&, const char*);
     friend SQInteger_t stubNativeHook(ScriptVM&, SQVM*, const char*);

@@ -126,13 +126,18 @@ struct GameState {
     }
     // CR2-U's own save (not the game's format - cr3_savedata_game): "CR2-U save 1", then a line a
     // value ("flags 3 17 ...", "item 1 5", "equip 0 81 201 ..."); `extra` the caller's own lines
-    // (the map, the place) - load gives back the lines it doesn't know there
+    // (the map, the place) - load gives back the lines it doesn't know there. A save is of a
+    // place: `extra` must carry its "map", without it load refuses the save as incomplete
     std::string save(const std::map<std::string, std::string>& extra = {}) const;
     bool load(const std::string& text, std::map<std::string, std::string>* extra = nullptr, std::string* error = nullptr);
     bool parse(const std::string& text, std::map<std::string, std::string>* extra, std::string* error); // (load's: over this copy)
+    // the flags' range, the same for the game, the scripts and the saves (the game's run to 4000;
+    // a script's damaged number past it would grow the table to gigabytes, or be set and then
+    // not read back from the save)
+    static constexpr int kFlagLimit = 0x10000;
     bool flag(int n) const { return n >= 0 && size_t(n) < flags.size() && flags[size_t(n)]; }
     void setFlag(int n, bool on) {
-        if (n < 0) return;
+        if (n < 0 || n >= kFlagLimit) return;
         if (size_t(n) >= flags.size()) flags.resize(size_t(n) + 1);
         flags[size_t(n)] = on;
     }

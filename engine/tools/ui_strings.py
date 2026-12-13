@@ -20,30 +20,36 @@ LANG = os.path.join(ENGINE, "lang")
 
 CALL = re.compile(r'\b(tr|trf|N_)\s*\(\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)')
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
-ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'", "0": "\0"}
+ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'", "a": "\a", "b": "\b", "f": "\f", "v": "\v", "?": "?"}
 
 
 def c_unescape(s):
-    out, i = [], 0
+    # (as the compiler reads it: \x and octal escapes are bytes - "\xC3\xA4" is the UTF-8 of an a-umlaut,
+    # "\101" an A - so the bytes are gathered, then read as UTF-8 together)
+    out, i = bytearray(), 0
     while i < len(s):
         c = s[i]
         if c != "\\":
-            out.append(c)
+            out += c.encode("utf-8")
             i += 1
             continue
         n = s[i + 1]
         if n in "uU":
             k = 4 if n == "u" else 8
-            out.append(chr(int(s[i + 2:i + 2 + k], 16)))
+            out += chr(int(s[i + 2:i + 2 + k], 16)).encode("utf-8")
             i += 2 + k
         elif n == "x":
             m = re.match(r"[0-9a-fA-F]+", s[i + 2:])
-            out.append(chr(int(m.group(0), 16)))
+            out.append(int(m.group(0), 16) & 0xFF)
             i += 2 + len(m.group(0))
+        elif n in "01234567":
+            m = re.match(r"[0-7]{1,3}", s[i + 1:])
+            out.append(int(m.group(0), 8) & 0xFF)
+            i += 1 + len(m.group(0))
         else:
-            out.append(ESCAPES.get(n, n))
+            out += ESCAPES.get(n, n).encode("utf-8")
             i += 2
-    return "".join(out)
+    return out.decode("utf-8", errors="replace")
 
 
 def po_quote(s):
@@ -182,6 +188,8 @@ TEMPLATE_HEADER = ("Project-Id-Version: the port's interface text\n"
 def main():
     args = sys.argv[1:]
     check = "--check" in args
+    if check and "--new" in args:
+        sys.exit("--check writes nothing: --new (which writes lang/<code>.po) goes without it")
     found = collect()
     order = sorted(found, key=lambda k: found[k][0])  # in the order of their first place in the code
     wanted = {}

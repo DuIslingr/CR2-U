@@ -30,13 +30,17 @@ bool NavGrid::cellOf(const Vec3& p, int& x, int& z) const {
 
 void NavGrid::build(const CollisionWorld& world, const Vec3& start, float radius, float step, float cell) {
     reached_ = 0;
-    cell_ = cell;
+    w_ = h_ = 0; // (none till the cells are there: a build given up is safe to ask)
     floor_.clear(), links_.clear(), zone_.clear();
+    if (!std::isfinite(cell) || cell <= 0) return;
+    cell_ = cell;
     Vec3 lo, hi;
     if (!world.bounds(lo, hi)) return;
+    // (sized wide before it's an int: a huge or broken extent can't overflow the conversion)
+    const double w = std::ceil((double(hi[0]) - lo[0]) / cell) + 1, h = std::ceil((double(hi[2]) - lo[2]) / cell) + 1;
+    if (!std::isfinite(w) || !std::isfinite(h) || std::max(w, 1.0) * std::max(h, 1.0) > 4000000) return; // (a map too wide for a grid this fine)
     x0_ = lo[0], z0_ = lo[2];
-    w_ = std::max(1, int(std::ceil((hi[0] - lo[0]) / cell)) + 1), h_ = std::max(1, int(std::ceil((hi[2] - lo[2]) / cell)) + 1);
-    if (size_t(w_) * size_t(h_) > 4000000) return; // (a map too wide for a grid this fine)
+    w_ = int(std::max(w, 1.0)), h_ = int(std::max(h, 1.0));
     floor_.assign(size_t(w_) * size_t(h_), std::numeric_limits<float>::quiet_NaN());
     links_.assign(floor_.size(), 0);
     grow(world, start, radius, step);
@@ -81,8 +85,11 @@ bool NavGrid::grow(const CollisionWorld& world, const Vec3& start, float radius,
             for (const CollisionWorld::Contact& c : world.overlaps({there[0], ny + radius + step, there[2]}, radius * 0.9f))
                 if (std::fabs(c.normal[1]) < 0.7f) fits = false;
             if (!fits) continue;
-            links_[size_t(index(x, z))] |= uint8_t(1u << d);
             const size_t ni = size_t(index(nx, nz));
+            // (a cell already reached keeps the floor it was reached on - another, where floors
+            // overlap: no link to one out of reach from here)
+            if (!std::isnan(floor_[ni]) && std::fabs(floor_[ni] - y) > rise) continue;
+            links_[size_t(index(x, z))] |= uint8_t(1u << d);
             links_[ni] |= uint8_t(1u << kBack[d]);
             if (std::isnan(floor_[ni])) {
                 floor_[ni] = ny;

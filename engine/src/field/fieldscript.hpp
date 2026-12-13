@@ -226,6 +226,8 @@ private:
     Placement placement_;
     Camera camera_;
     float shownX_ = 0, shownY_ = 0;
+    float slideBefore_[2] = {0, 0}; // (the scroll before this update's slide step: the script's turn reads it)
+    bool slideStepped_ = false;
     std::string error_;
 };
 

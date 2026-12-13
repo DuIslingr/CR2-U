@@ -47,7 +47,10 @@ bool Gimmick::touches(const float* p, float r) const {
     const float tx = 2 * (y * d[2] - z * d[1]), ty = 2 * (z * d[0] - x * d[2]), tz = 2 * (x * d[1] - y * d[0]);
     const float l[3] = {d[0] + w * tx + (y * tz - z * ty), d[1] + w * ty + (z * tx - x * tz), d[2] + w * tz + (x * ty - y * tx)};
     const float sx = jointScale[0] / 100.0f, sy = jointScale[1] / 100.0f, sz = jointScale[2] / 100.0f;
-    if (shape == ShapeBox) return std::fabs(l[0]) <= sx + r && std::fabs(l[1]) <= sy + r && std::fabs(l[2]) <= sz + r;
+    if (shape == ShapeBox) { // (the box's nearest point: the box grown by r on each axis took in its corners' and edges' outsides too)
+        const float ex = l[0] - std::max(-sx, std::min(sx, l[0])), ey = l[1] - std::max(-sy, std::min(sy, l[1])), ez = l[2] - std::max(-sz, std::min(sz, l[2]));
+        return ex * ex + ey * ey + ez * ez <= r * r;
+    }
     const float half = shape == Capsule ? sy : 0.0f; // (the capsule along its y)
     const float cy = std::max(-half, std::min(half, l[1]));
     const float dx = l[0], dy = l[1] - cy, dz = l[2];

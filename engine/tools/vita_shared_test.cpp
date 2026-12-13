@@ -177,6 +177,36 @@ int main() {
     check(!cr2::installDroppedIpa(g, game, true) && read(game + "ios/.unpacked").find("broken.ipa") != std::string::npos, "let go of: the dropped .ipa tried");
     fs::remove_all(fs::u8path(game + "ios"), ec);
 
+    struct Held { // (the setup's lock in a folder, held as another process holds it)
+#ifdef _WIN32
+        std::ofstream f;
+        bool ok;
+        explicit Held(const std::string& lock) : f(std::filesystem::u8path(lock)), ok(f.good()) {}
+#else
+        int fd;
+        bool ok;
+        explicit Held(const std::string& lock) : fd(open(lock.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644)), ok(fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0) {}
+        ~Held() {
+            if (fd >= 0) close(fd);
+        }
+#endif
+    };
+    // the profile folder a write may fall back on is locked too, before anything is written: held there - refused
+    {
+        const std::string profile = (root / "profile").u8string() + "/";
+        fs::create_directories(fs::u8path(profile), ec);
+        const Held held(profile + "cr2-prepare.lock");
+        check(held.ok, "fixture: the profile folder's lock held");
+        check(!cr2::runSetup(g, game, profile, out) && others(), "the profile folder's lock held: the game's own setup refused");
+    }
+
+    // a start with a carry cut short (the others in the .part, listed; CR2's copy still in place - no setup runs): the
+    // dropped-Vita check puts the listed back (its copy decrypted already: nothing else done)
+    fs::create_directories(fs::u8path(part), ec);
+    listed("CR1.elf\nCRO\n"), move(t + "CR1.elf", part + "CR1.elf"), move(t + "CRO", part + "CRO");
+    check(!cr2::installDroppedVita(g, game, out, true) && others() && !has(v + "PCSG00457.carried"), "a start puts a cut-short carry back");
+    fs::remove_all(fs::u8path(part), ec);
+
 #ifndef _WIN32
     // a publish that fails (a stale PCSG00457.old that can't be removed - its rename onto it refused): the carried put back
     {
@@ -211,6 +241,22 @@ int main() {
     // ... a list naming what isn't a trilogy entry (a path, another name): never read as one
     put(part + "eboot.bin"), listed("eboot.bin\n../eboot.bin\n/eboot.bin\nCR1/../eboot.bin\n");
     check(prepare("", game) == 0 && !has(t + "eboot.bin") && !has(v + "eboot.bin") && clean(), "only a trilogy entry's name is read from the list");
+
+#ifndef _WIN32
+    // ... a list there that can't be read (mode 000): what it names unknown - the .part and the list kept, --prepare 1
+    {
+        const std::string list = v + "PCSG00457.carried";
+        fs::create_directories(fs::u8path(part), ec);
+        listed("CR1.elf\n"), move(t + "CR1.elf", part + "CR1.elf");
+        fs::permissions(fs::u8path(list), fs::perms::none, ec);
+        if (!std::ifstream(fs::u8path(list)).is_open()) { // (as root it opens: the case can't be made)
+            check(prepare("", game) == 1, "an unreadable carry list: --prepare stops");
+            check(has(part + "CR1.elf") && has(list), "an unreadable carry list: the .part and the list kept");
+        } else std::printf("vita shared: the unreadable-list case skipped (permissions not enforced here)\n");
+        fs::permissions(fs::u8path(list), fs::perms::owner_read | fs::perms::owner_write, ec);
+        check(prepare("", game) == 0 && others() && clean(), "readable again: the carried part put back");
+    }
+#endif
 
     // ... cut short between publish's two renames: the copy aside as PCSG00457.old, a carried part in the .part
     fs::create_directories(fs::u8path(part), ec);

@@ -1114,15 +1114,22 @@ bool realDir(const std::string& p) { // (a folder, not a link to one)
 // folder (never in the staged copy: a publish would take it along): the entries about to be moved, one a line, written
 // before the first - the four ports write and read it alike. Read back: a trilogy entry's name alone, never a path
 std::string carriedList(const std::string& done) { return noSlash(done) + ".carried"; }
-std::vector<std::string> readCarried(const std::string& done) {
-    std::vector<std::string> out;
-    std::ifstream f(fsPath(carriedList(done)));
+// (false: a list there that can't be opened or read to its end - what it names unknown, so nothing it may name is
+// dropped; as CR1-U's. No list: true, none - nothing was carried)
+bool readCarried(const std::string& done, std::vector<std::string>& out) {
+    out.clear();
+    const std::string list = carriedList(done);
+    if (!present(list)) return true;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(fsPath(list), ec)) return false; // (a folder in its place: not a list read)
+    std::ifstream f(fsPath(list), std::ios::binary);
+    if (!f.is_open()) return false;
     const std::vector<std::string> all = otherTrilogyEntries("");
     for (std::string line; std::getline(f, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (std::find(all.begin(), all.end(), line) != all.end()) out.push_back(line);
     }
-    return out;
+    return f.eof() && !f.bad(); // (stopped by a read error, not at its end: not all read)
 }
 bool writeCarried(const std::string& done, const std::vector<std::string>& entries) {
     std::string text;
@@ -1134,15 +1141,20 @@ bool writeCarried(const std::string& done, const std::vector<std::string>& entri
 // are then kept, not removed: nothing lost). `anyPort`: a staged copy a cut-short run left - maybe another port's, whose
 // carry took this game's too: only what its list names goes back, any game's, and only where that place is empty (one
 // whose place is taken is that run's new copy, dropped with `part`); no list, nothing was carried - its staged copy,
-// partial perhaps, is never put in place
+// partial perhaps, is never put in place. A list there that can't be read: false, `part` and the list both kept (what
+// it named may be another port's only copy - dropping `part` as if none were listed lost it)
 bool putCarriedBack(const std::string& part, const std::string& done, const std::string& tri, bool anyPort = false) {
     std::string to = done;
     if (!realDir(done)) {
         const std::string old = asideOf(done) + "/";
         if (realDir(old)) to = old;
     }
-    std::vector<std::string> left;
-    for (const std::string& e : anyPort ? readCarried(done) : otherTrilogyEntries(tri))
+    std::vector<std::string> named = otherTrilogyEntries(tri), left;
+    if (anyPort && !readCarried(done, named)) { // (for a start that can read it)
+        SDL_Log("setup: %s can't be read - %s kept, nothing in it dropped", carriedList(done).c_str(), part.c_str());
+        return false;
+    }
+    for (const std::string& e : named)
         if (present(part + e) && !(anyPort && realDir(to) && present(to + e))) left.push_back(e);
     if (left.empty()) return SDL_RemovePath(carriedList(done).c_str()), true;
     if (!realDir(to) && (present(done) || !SDL_CreateDirectory(noSlash(done).c_str()))) to.clear();
@@ -1413,29 +1425,32 @@ bool removeLeftovers(const std::string& root) {
 bool runSetup(const SetupGame& g, const std::string& folder, const std::string& fallback, SetupResult& out) {
     std::vector<std::string> roots{withSlash(folder)};
     if (!fallback.empty() && withSlash(fallback) != roots[0]) roots.push_back(withSlash(fallback));
-    // One setup at a time, as --prepare's: its lock taken where runPrepare takes it - the game folder, else (that can't be
-    // written) the profile folder - before anything is changed, and held until this ends. Without it two at once (a
-    // launcher's --prepare and the game's own first start, two game windows) took each other's staged copies, and what a
-    // run cut short left was never recovered first - an Android .old, the only good copy, was then deleted. Under it
-    // first, as runPrepare: removeLeftovers. runPrepare's own runSetup: taken there already
-    StepLock lock;
-    if (!StepLock::here()) {
-        std::string at;
-        for (const std::string& r : roots) {
-            SDL_CreateDirectory(r.c_str()); // (as runPrepare: a game folder not made yet locked, not passed over)
-            if (lock.take(r + "cr2-prepare.lock")) {
-                at = r;
-                break;
-            }
-            if (lock.held) { // (another's: told, nothing touched - its staged copies are its own)
+    // One setup at a time, as --prepare's: its lock taken in each folder this may write in - the game folder, and the
+    // profile folder a write falls back on where the game folder can't take it - before anything is changed, and held
+    // until this ends. Without it two at once (a launcher's --prepare and the game's own first start, two game windows)
+    // took each other's staged copies, and what a run cut short left was never recovered first - an Android .old, the
+    // only good copy, was then deleted. Under each, first, as runPrepare: removeLeftovers. Each folder its own StepLock
+    // (one taken again lets the first go), all taken here rather than at the fall-back's write: refused before anything
+    // is written, and said once. runPrepare's own runSetup: the first folder (its) taken there already
+    StepLock locks[2];
+    const bool prepared = StepLock::here() > 0;
+    for (size_t k = 0; k < roots.size() && k < 2; ++k) {
+        const std::string& r = roots[k];
+        if (prepared && k == 0) continue;
+        SDL_CreateDirectory(r.c_str()); // (as runPrepare: a game folder not made yet locked, not passed over)
+        if (!locks[k].take(r + "cr2-prepare.lock")) {
+            if (locks[k].held) { // (another's: told, nothing touched - its staged copies are its own. --prepare's: its 1)
+                lastFailed() = Failed::CantBeWritten;
                 tell(g, trf("Another setup of {0} is running in {1}. Wait for it to end, then start {2} again.", {g.title, r, g.port}));
                 return false;
             }
+            SDL_Log("setup: no lock can be taken in %s - going on without it (the folder can't be written, or takes no lock)", r.c_str());
+            continue;
         }
-        if (at.empty()) SDL_Log("setup: no lock can be taken in %s - going on without it (the folder can't be written, or takes no lock)", roots[0].c_str());
-        else if (!removeLeftovers(at)) { // (a copy it can't put back is the only one: kept, and no step runs)
+        if (!removeLeftovers(r)) { // (a copy it can't put back is the only one: kept, and no step runs)
+            lastFailed() = Failed::CantBeWritten;
             tell(g, trf("A setup cut short left copies in {0} that can't be put back in place - they are kept. Start {1} again once the folder can be written.",
-                        {at, g.port}));
+                        {r, g.port}));
             return false;
         }
     }
@@ -1885,6 +1900,12 @@ bool installDroppedVita(const SetupGame& g, const std::string& folder, SetupResu
     if (!isDir(v)) return false;
     StepLock lock; // (before an archive is unpacked into vita/.unpack/)
     if (!dropLock(lock, folder, "a Vita dump in vita/")) return false;
+    // (a trilogy carry cut short - the other ports' games moved into PCSG00457.part/, the copy there not yet replaced:
+    // CR2's old copy still read, so no setup runs to recover it. Its list's entries put back here, on any start, as
+    // removeLeftovers would - that alone, under the lock: the .part's own staged copy is left for the next setup's sweep)
+    if (*g.trilogyDir && realDir(v + "PCSG00457.part/") && present(carriedList(v + "PCSG00457/")) &&
+        !putCarriedBack(v + "PCSG00457.part/", v + "PCSG00457/", "", true))
+        SDL_Log("setup: the other games' parts carried into %sPCSG00457.part/ can't all be put back - kept there", v.c_str());
     VitaInstall in;
     std::string unpacked, archive, line; // (a dump's archive copied in: unpacked first, gone after; `line` its .unpacked entry)
     auto listed = [&] { // (once)

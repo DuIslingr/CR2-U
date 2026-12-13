@@ -1251,9 +1251,11 @@ void Viewer::resetData() {
     bool kept = false; // (a file that could be neither moved aside nor removed: the reset told as partial)
     for (const char* file : {"save1.txt", "cont.txt", "system.txt"}) { // (CR2-U keeps the last as <file>.bak)
         const std::string path = savePath(file), bak = path + ".bak";
-        std::FILE* there = std::fopen(path.c_str(), "rb");
-        if (there) std::fclose(there);
-        if (!there || (!saveExists(file) && std::strcmp(file, "system.txt") != 0)) continue; // (none: an earlier backup left as it is)
+        // (there: asked of the folder, not by opening it - one that can't be read is still moved aside or removed, or the
+        // reset told as partial; an empty save1 / cont is none, DeleteCont's, as saveExists says)
+        SDL_PathInfo info{};
+        const bool there = SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_FILE;
+        if (!there || (info.size == 0 && std::strcmp(file, "system.txt") != 0)) continue; // (none: an earlier backup left as it is)
         std::remove(bak.c_str());
         if (std::rename(path.c_str(), bak.c_str()) != 0 && std::remove(path.c_str()) != 0)
             kept = true, SDL_Log("options: %s could be neither kept as %s nor removed", path.c_str(), bak.c_str());
@@ -1618,12 +1620,22 @@ bool writableFolder(const std::string& dir) {
 // system.txt) would pass for one set up, and the next start, finding the folder, would copy nothing
 bool copyEarlierInstall(const std::string& from, const std::string& to) {
     if (from.empty() || !folderThere(from)) return true;
-    std::error_code ec;
+    std::error_code ec, listed;
     std::vector<std::filesystem::path> copied;
     bool whole = true;
-    for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(from), ec)) {
+    // (a folder that can't be listed - or stops being listed, or an entry that can't be looked at - isn't a copy
+    // made whole: an empty user/ taken for one, the next start would copy nothing)
+    std::filesystem::directory_iterator it(std::filesystem::u8path(from), listed), end;
+    for (; !listed && it != end; it.increment(listed)) {
+        const std::filesystem::directory_entry& e = *it;
         const std::string name = e.path().filename().u8string();
-        if (!e.is_regular_file(ec) || name == "cr2view.log" || name == "cr2view.prev.log" || name == "vulkan-pipelines.bin") continue;
+        const bool file = e.is_regular_file(ec);
+        if (ec) {
+            whole = false;
+            SDL_Log("user folder: %s can't be looked at (%s)", e.path().u8string().c_str(), ec.message().c_str());
+            continue;
+        }
+        if (!file || name == "cr2view.log" || name == "cr2view.prev.log" || name == "vulkan-pipelines.bin") continue;
         std::error_code cec;
         const auto target = std::filesystem::u8path(to + name);
         if (std::filesystem::copy_file(e.path(), target, std::filesystem::copy_options::skip_existing, cec)) copied.push_back(target);
@@ -1633,6 +1645,7 @@ bool copyEarlierInstall(const std::string& from, const std::string& to) {
             std::filesystem::remove(target, cec);
         }
     }
+    if (listed) whole = false, SDL_Log("user folder: %s can't be listed (%s)", from.c_str(), listed.message().c_str());
     if (!whole) {
         for (const auto& c : copied) std::filesystem::remove(c, ec);
         return false;
@@ -1719,11 +1732,14 @@ std::string Viewer::savePath(const char* file) {
 bool Viewer::keepUnreadable(const char* file) {
     const std::string path = savePath(file);
     std::FILE* f = std::fopen(path.c_str(), "rb");
-    if (!f) return true; // (none: nothing to keep)
+    if (!f && errno == ENOENT) return true; // (none: nothing to keep)
+    if (!f) return SDL_Log("%s: can't be opened (%s) - not written over", path.c_str(), std::strerror(errno)), false; // (there, but not to be read: not known to be none)
     std::string text;
     char buf[4096];
     for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
+    const bool failed = std::ferror(f) != 0;
     std::fclose(f);
+    if (failed) return SDL_Log("%s: can't be read - not written over", path.c_str()), false; // (a read cut short isn't an empty one)
     if (text.empty()) return true; // (DeleteCont's: none)
     bool readable = false;
     if (std::strcmp(file, "system.txt") == 0) { // (as readSystem takes it: its first line, and a flags line)

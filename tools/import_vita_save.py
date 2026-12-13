@@ -210,13 +210,15 @@ def omega_saves(data, stamp):
 
 def cr2_options(system):
     """The system save's options (+0x80, Cr3OptionData: the BGM, SE and voice volumes as floats - 50.0 a
-    fresh one's - then the language, then the screen's byte) as CR2-U's "options" line wants them: the
-    language, the quality, the three volumes (0 .. 100) - as the native importer (vita_import.hpp)"""
+    fresh one's - then the language, then the screen's byte, then the quality's: SetOffScreenMode's +0x11,
+    0 High, 1 Middle, 2 Low) as CR2-U's "options" line wants them: the language, the quality (another
+    value High, as Init's 0), the three volumes (0 .. 100) - as the native importer (vita_import.hpp)"""
     def volume(o):
         v = unpack(system, "f", o)[0]
         return int(math.floor(v + 0.5)) if 0 <= v <= 100 else 50
     language = integer(system, 0x8c)
-    return [language if 0 <= language <= 7 else 1, int(system[0x90] != 0), volume(0x80), volume(0x84), volume(0x88)]
+    quality = system[0x91]
+    return [language if 0 <= language <= 7 else 1, quality if quality <= 2 else 0, volume(0x80), volume(0x84), volume(0x88)]
 
 
 def cr2_save(data, system, stamp):

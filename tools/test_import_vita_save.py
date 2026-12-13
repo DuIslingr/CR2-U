@@ -98,13 +98,16 @@ class ImportTests(unittest.TestCase):
             self.assertEqual((p / "save1.txt").read_text(), "old1")
             self.assertEqual((p / "save2.txt").read_text(), "old2")
 
-    def test_cr2_options_are_floats_then_language_and_screen(self):
+    def test_cr2_options_are_floats_then_language_screen_and_quality(self):
         system = bytearray(0xb8)
         for at, v in ((0x80, 80.0), (0x84, 60.0), (0x88, 40.0)):  # (Cr3OptionData's volumes)
             struct.pack_into("<f", system, at, v)
         struct.pack_into("<i", system, 0x8c, 2)
-        system[0x90] = 1
-        self.assertEqual(vita.cr2_options(system), [2, 1, 80, 60, 40])  # (as the native importer's fixture)
+        system[0x90] = 1  # (the screen: not the quality)
+        system[0x91] = 2  # (the quality: Low)
+        self.assertEqual(vita.cr2_options(system), [2, 2, 80, 60, 40])  # (as the native importer's fixture)
+        system[0x91] = 7  # (none of the three: High)
+        self.assertEqual(vita.cr2_options(system)[1], 0)
 
     def test_cr3_null_section_is_an_invalid_save(self):
         with self.assertRaises(vita.InvalidSave):

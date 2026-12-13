@@ -274,8 +274,9 @@ inline std::map<std::string, std::string> firstGames(const Bytes &b, bool omega)
     return saves;
 }
 // The system save's options (+0x80, Cr3OptionData: the BGM, SE and voice volumes as floats - 50.0
-// a fresh one's - then the language, then the screen's byte) as CR2-U's "options" line wants
-// them: the language, the quality, the three volumes (0 .. 100)
+// a fresh one's - then the language, then the screen's byte, then the quality's: SetOffScreenMode's
+// +0x11, 0 High, 1 Middle, 2 Low - not the screen's, as it was read) as CR2-U's "options" line wants
+// them: the language, the quality (another value High, as Init's 0), the three volumes (0 .. 100)
 inline std::string secondOptions(const Bytes &sys) {
     auto volume = [&](size_t o) {
         const float v = real(sys, o);
@@ -283,7 +284,7 @@ inline std::string secondOptions(const Bytes &sys) {
     };
     const int language = i32(sys, 0x8c);
     std::ostringstream o;
-    o << ' ' << (language >= 0 && language <= 7 ? language : 1) << ' ' << int(sys[0x90] != 0) << ' ' << volume(0x80) << ' '
+    o << ' ' << (language >= 0 && language <= 7 ? language : 1) << ' ' << (sys[0x91] <= 2 ? int(sys[0x91]) : 0) << ' ' << volume(0x80) << ' '
       << volume(0x84) << ' ' << volume(0x88);
     return o.str();
 }

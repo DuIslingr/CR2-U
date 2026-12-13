@@ -87,7 +87,7 @@ int main() {
             std::memcpy(&bits, &volume, 4);
             put(sys, at, bits);
         }
-        put(sys, 0x8c, 2), sys[0x90] = 1; // (the language, the screen)
+        put(sys, 0x8c, 2), sys[0x90] = 1, sys[0x91] = 2; // (the language, the screen, the quality)
         saveBinary(root / "PCSG00498/SAVEDATA0020.bin", sys);
         saveBinary(root / "PCSG00498/SAVEDATA0021.bin", second);
         const std::string json =
@@ -109,8 +109,8 @@ int main() {
         check(op.files.at("save1.dat").find("noencounters 1 0 0 0") != std::string::npos, "Omega encounter switch");
         check(op.files.at("save1.dat").find("scenario_genes 1") != std::string::npos, "Omega local genes");
         auto sp = prepare((root / "PCSG00498").u8string(), "cr2");
-        check(sp.files.at("system.txt").find("options 2 1 80 60 40") != std::string::npos, "CR2 Vita system options");
-        check(sp.files.at("save1.txt").find("options 2 1 80 60 40") != std::string::npos, "CR2 Vita save options");
+        check(sp.files.at("system.txt").find("options 2 2 80 60 40") != std::string::npos, "CR2 Vita system options");
+        check(sp.files.at("save1.txt").find("options 2 2 80 60 40") != std::string::npos, "CR2 Vita save options");
         check(sp.files.at("cont.txt").empty(), "No continue data without a suspend");
         check(prepare(root.u8string(), "cr3").files.at("save1.txt").find("area d0502") != std::string::npos,
               "CR3 dungeon mapping");

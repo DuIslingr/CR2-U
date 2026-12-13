@@ -74,8 +74,10 @@ std::string saveMapName(int dungeon, int area) {
 }
 
 bool saveMapPlace(const std::string& map, int& dungeon, int& area) {
-    int a = 0, b = 0;
-    if (map.size() != 5 || std::sscanf(map.c_str() + 1, "%2d%2d", &a, &b) != 2 || b < 1) return false;
+    // (four digits, no more, no less: %2d alone took a sign or a space - "d+11x" read as d0101)
+    if (map.size() != 5 || !std::all_of(map.begin() + 1, map.end(), [](char ch) { return ch >= '0' && ch <= '9'; })) return false;
+    const int a = (map[1] - '0') * 10 + (map[2] - '0'), b = (map[3] - '0') * 10 + (map[4] - '0');
+    if (b < 1) return false;
     if (map[0] == 't' && a == 1) return dungeon = 0, area = b - 1, true;
     if (map[0] == 'd' && a >= 1) return dungeon = a, area = b - 1, true;
     return false;
@@ -83,6 +85,16 @@ bool saveMapPlace(const std::string& map, int& dungeon, int& area) {
 
 bool readGameSave(const std::vector<uint8_t>& d, GameState& g, GameSavePlace& place, bool* crcOk, std::string* error) {
     if (!checkHeader(d, kGameSaveSize, crcOk, error)) return false;
+    // (the field's place first, before anything is taken: a map the game has - the town, dNN -
+    // or the save refused; an area past 98 named no map, and INT32_MAX's + 1 overflowed)
+    {
+        const int32_t dungeon = int32_t(rd32(d, kField)), area = int32_t(rd32(d, kField + 4));
+        int dd = 0, aa = 0;
+        if (dungeon < 0 || dungeon > 99 || area < 0 || area > 98 || !saveMapPlace(saveMapName(dungeon, area), dd, aa)) {
+            if (error) *error = "the save's field place (dungeon " + std::to_string(dungeon) + ", area " + std::to_string(area) + ") names no map";
+            return false;
+        }
+    }
     place.playFrames = rd32(d, kGameData);
     // cr3_common_data
     const size_t c = kCommon;

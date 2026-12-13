@@ -29,7 +29,8 @@ inline bool replaceFile(const std::string& path, const std::string& text, std::s
     }
     if (!owned) return fail("Could not create a save staging directory");
     const fs::path payload = stage / "data";
-    const std::string temporary = payload.u8string();
+    const auto staged = payload.u8string(); // (std::u8string under C++20: its UTF-8 bytes copied as they are)
+    const std::string temporary(staged.begin(), staged.end());
     SDL_IOStream* io = SDL_IOFromFile(temporary.c_str(), "wb");
     bool written = io && SDL_WriteIO(io, text.data(), text.size()) == text.size();
     std::string why = written ? std::string() : SDL_GetError();

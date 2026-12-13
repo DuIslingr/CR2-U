@@ -28,6 +28,11 @@ bool fail(std::string* error, const char* why) {
     return false;
 }
 
+// Zero bytes after an ATRAC9 superframe for the decoder's reads past it. A frame (it starts inside the
+// superframe) reads at most its blocks' fields - up to 5 blocks of 2 channels, 256 coefficients of up
+// to 15 + 15 bits each, ~10 KB in all - however damaged it is; the real ones stay inside (+ a peek).
+constexpr size_t kAt9Pad = 16384;
+
 // an MPEG-4 descriptor's length: up to four 7-bit groups
 size_t descLen(const uint8_t* p, const uint8_t* end, const uint8_t*& next) {
     size_t n = 0;
@@ -45,14 +50,19 @@ bool findAsc(const uint8_t* p, const uint8_t* end, std::vector<uint8_t>& out) {
         const uint8_t tag = *p++;
         const uint8_t* body;
         const size_t len = descLen(p, end, body);
-        if (body + len > end) return false;
+        if (len > size_t(end - body)) return false;
         if (tag == 5) return out.assign(body, body + len), true;
         if (tag == 3 && len >= 3) { // (ES_Descriptor: ES_ID, flags, its optional fields, then sub-descriptors)
             const uint8_t flags = body[2];
             const uint8_t* q = body + 3;
+            const uint8_t* bodyEnd = body + len;
             if (flags & 0x80) q += 2;
-            if (flags & 0x40) q += 1 + *q;
+            if (flags & 0x40) { // (its URL's length byte inside the body before it is read)
+                if (q >= bodyEnd) return false;
+                q += 1 + *q;
+            }
             if (flags & 0x20) q += 2;
+            if (q > bodyEnd) return false;
             if (findAsc(q, body + len, out)) return true;
         } else if (tag == 4 && len >= 13) { // (DecoderConfigDescriptor: 13 bytes, then sub-descriptors)
             if (findAsc(body + 13, body + len, out)) return true;
@@ -202,9 +212,10 @@ private:
     bool decode(size_t i) {
         if (sfBytes_ <= 0 || i >= w_.size / size_t(sfBytes_)) return false;
         buf_.resize(size_t(sfSamples_) * size_t(w_.channels));
-        // LibAtrac9 peeks beyond the last code's consumed bits. Keep that
-        // lookahead inside a zero-padded superframe, including at end of file.
-        input_.resize(size_t(sfBytes_) + 8);
+        // LibAtrac9 peeks beyond the last code's consumed bits, and its bit reader has no end: a damaged
+        // frame reads on until its fields run out (kAt9Pad covers a frame's most). Keep that inside a
+        // zero-padded superframe, including at end of file.
+        input_.resize(size_t(sfBytes_) + kAt9Pad);
         std::memcpy(input_.data(), &file_[w_.at + i * size_t(sfBytes_)], size_t(sfBytes_));
         std::fill(input_.begin() + sfBytes_, input_.end(), 0);
         const uint8_t* p = input_.data();
@@ -249,7 +260,10 @@ bool parseCafAac(const std::vector<uint8_t>& file, CafAac& out, std::string* err
             const uint64_t rb = be64(c);
             double rate;
             std::memcpy(&rate, &rb, 8);
-            out.rate = int(rate + 0.5), out.framesPerPacket = int(be32(c + 20)), out.channels = int(be32(c + 24));
+            // (in range before use: channels divide the buffers, frames per packet size them)
+            const uint32_t fpp = be32(c + 20), chans = be32(c + 24);
+            if (!(rate >= 1000 && rate <= 384000) || fpp < 1 || fpp > 8192 || chans < 1 || chans > 8) return fail(error, "its format is out of range");
+            out.rate = int(rate + 0.5), out.framesPerPacket = int(fpp), out.channels = int(chans);
             desc = true;
         } else if (std::memcmp(f + p, "kuki", 4) == 0) {
             if (!findAsc(c, c + len, out.config) && len <= 5) out.config.assign(c, c + len); // (a bare config)
@@ -364,7 +378,7 @@ bool decodeSxdWave(const SxdWave& w, const uint8_t* data, size_t size, std::vect
             return false;
         }
         std::vector<int16_t> sf(size_t(info.framesInSuperframe) * size_t(info.frameSamples) * size_t(info.channels));
-        std::vector<uint8_t> input(size_t(info.superframeSize) + 8, 0);
+        std::vector<uint8_t> input(size_t(info.superframeSize) + kAt9Pad, 0); // (as At9Stream::decode's)
         for (size_t at = 0; at + size_t(info.superframeSize) <= size; at += size_t(info.superframeSize)) {
             std::memcpy(input.data(), data + at, size_t(info.superframeSize));
             const uint8_t* p = input.data();

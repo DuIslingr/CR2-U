@@ -180,7 +180,7 @@ def operands(f, pc, ins):
     if n == 'RETURN':
         return f'r{a1}' if a0 != 0xff else ''
     if n == 'CLOSURE':
-        return f'r{a0} = closure {a1}' + (f' ({f.functions[a1].name})' if a1 < len(f.functions) else '')
+        return f'r{a0} = closure {a1}' + (f' ({f.functions[a1].name})' if 0 <= a1 < len(f.functions) else '')
     if n == 'LINE':
         return f'line {a1}'
     return f'{a0} {a1} {a2} {a3}'
@@ -201,7 +201,8 @@ def dis(f, out, depth=0):
 
 def keys(f, c):
     for ins in f.code:
-        if ins[0] < len(OPS) and OPS[ins[0]] in ('GETK', 'PREPCALLK') and 0 <= ins[2] < len(f.literals):
+        if ins[0] < len(OPS) and OPS[ins[0]] in ('GETK', 'PREPCALLK') and 0 <= ins[2] < len(f.literals) \
+                and isinstance(f.literals[ins[2]], str):  # (the names: a literal key that is a number isn't one)
             c[f.literals[ins[2]]] += 1
     for g in f.functions:
         keys(g, c)

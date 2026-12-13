@@ -6,13 +6,16 @@
     +0x00 u32 version     +0x04 u16 meshes   +0x06 u16 materials   +0x10 u16 relocations
     +0x30 u32 meshes' offset   +0x34 materials'   +0x48 the relocation list (Android / Vita)
   mesh (0x54 bytes)
-    +0x02 u16 attributes   +0x04 u16 vertex stride   +0x06 u16 index type (0x1403: u16)
-    +0x0a u16 primitive (5: triangle strip)   +0x10 u32 material   +0x14 u32 vertices
-    +0x18 u32 indices   +0x24 vertex data   +0x28 index data   +0x2c the mesh's node (u32 count +
-    list)   +0x34 attribute descriptors
-  attribute (8 bytes): u8 semantic, u8 normalised, u16 components, u16 GL type, u16 offset -
-    semantics 1 position, 2 normal, 3 tangent, 4 binormal, 5 / 6 texcoord 0 / 1 (shorts / 1024),
-    9 colour, 10 blend indices, 11 blend weights
+    +0x00 u16 palette size   +0x02 u16 attributes   +0x04 u16 vertex stride
+    +0x06 u16 index type (0x1403: u16; the Vita's GXM 0)   +0x0a u16 primitive (5: triangle strip;
+    the Vita's 0, the same strips)   +0x10 u32 material   +0x14 u32 vertices   +0x18 u32 indices
+    +0x24 vertex data   +0x28 index data   +0x2c the matrix palette (palette size u32 joint indices)
+    +0x34 attribute descriptors   +0x38 bounding sphere centre, +0x50 its radius
+  attribute (8 bytes): u8 semantic, u8 normalised, u16 components, u16 GL type (the Vita: a GXM
+    format, 0 U8 .. 7 S16N, 8 F16, 9 F32), u16 offset - semantics 1 position, 2 normal, 3 tangent,
+    4 binormal, 5 / 6 texcoord 0 / 1 (shorts / 1024; halves as they are), 9 colour, 10 blend
+    indices, 11 blend weights. Some Vita meshes pack their vertices at the attributes' size, not the
+    stride they say (engine/src/assets/geom.cpp: the stride whose positions stay in the sphere)
   material: u32 hash, ..., +0x14 u8 parameters, +0x15 u8 render states, then 0x14-byte entries:
     u8 parameter, u8 kind (0 texture, 1 float, 3 vec3, 4 vec4, 100 render state), then a 12-byte
     texture name at +4 or the values (0x32 diffuse map, 0x35 normal map, 0x33 colour)
@@ -30,6 +33,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mvgl  # noqa: E402
 
 GL = {0x1400: ('b', 1), 0x1401: ('B', 1), 0x1402: ('h', 2), 0x1403: ('H', 2), 0x1406: ('f', 4)}
+# the Vita's GXM formats: (struct code, bytes, normalised)
+GXM = {0: ('B', 1, False), 1: ('b', 1, False), 2: ('H', 2, False), 3: ('h', 2, False), 4: ('B', 1, True),
+       5: ('b', 1, True), 6: ('H', 2, True), 7: ('h', 2, True), 8: ('e', 2, False), 9: ('f', 4, False)}
 
 
 class Mesh:
@@ -50,35 +56,72 @@ def parse(d):
         m.material, m.nvert, m.nidx = struct.unpack_from('<III', d, r + 0x10)
         vo, io, no = struct.unpack_from('<III', d, r + 0x24)
         ao = struct.unpack_from('<I', d, r + 0x34)[0]
-        m.node = struct.unpack_from('<I', d, no)[0] if no else None
+        npal = struct.unpack_from('<H', d, r)[0]
+        m.palette = list(struct.unpack_from(f'<{npal}I', d, no)) if no else []
+        m.gxm = m.itype == 0 and m.prim == 0  # (the Vita's: GXM enums)
         m.attrs = {}
         for k in range(m.nattr):
             sem, norm, cnt, typ, ofs = struct.unpack_from('<BBHHH', d, ao + 8 * k)
-            m.attrs[sem] = (norm, cnt, typ, ofs)
+            if m.gxm:
+                if typ not in GXM:
+                    raise ValueError(f'GXM attribute format {typ}')
+                f, size, norm = GXM[typ]
+                norm = norm or (sem == 9 and typ == 0)  # (colours: U8, read as 0..1)
+            else:
+                if typ not in GL:
+                    raise ValueError(f'GL attribute type {typ:#x}')
+                f, size = GL[typ]
+            m.attrs[sem] = (norm, cnt, f, size, ofs)
         m.indices = list(struct.unpack_from(f'<{m.nidx}H', d, io))
+        # the vertices' stride: a Vita mesh may pack them at the bytes its attributes use
+        m.vstride = m.stride
+        used = max((ofs + size * cnt for _, cnt, _, size, ofs in m.attrs.values()), default=0)
+        # (only F32 positions of 3+ components: plausible() reads three floats - as the engine's geom.cpp)
+        if m.gxm and used < m.stride and m.nvert > 1 and 1 in m.attrs and m.attrs[1][2] == 'f' and m.attrs[1][1] >= 3:
+            centre, radius = struct.unpack_from('<3f', d, r + 0x38), struct.unpack_from('<f', d, r + 0x50)[0]
+            pos = m.attrs[1][4]
+
+            def plausible(st):  # every position within the bounding sphere (a NaN fails too)
+                if vo + (m.nvert - 1) * st + used > len(d):
+                    return False
+                for v in range(m.nvert):
+                    x = struct.unpack_from('<3f', d, vo + v * st + pos)
+                    if not (sum((x[c] - centre[c]) ** 2 for c in range(3)) <= radius * radius * 1.0201 + 1e-6):
+                        return False
+                return True
+            if not plausible(m.stride) and plausible(used):
+                m.vstride = used
 
         def attr(sem):
             if sem not in m.attrs:
                 return None
-            norm, cnt, typ, ofs = m.attrs[sem]
-            f, size = GL[typ]
+            norm, cnt, f, size, ofs = m.attrs[sem]
             out = []
             for v in range(m.nvert):
-                vals = struct.unpack_from(f'<{cnt}{f}', d, vo + v * m.stride + ofs)
-                if norm and f in 'hH':
-                    vals = tuple(x / 32767.0 for x in vals)
-                elif norm and f in 'bB':
+                vals = struct.unpack_from(f'<{cnt}{f}', d, vo + v * m.vstride + ofs)
+                # (each type its own range, signed ones held at -1 - as the engine's geom.cpp)
+                if norm and f == 'h':
+                    vals = tuple(max(-1.0, x / 32767.0) for x in vals)
+                elif norm and f == 'H':
+                    vals = tuple(x / 65535.0 for x in vals)
+                elif norm and f == 'b':
+                    vals = tuple(max(-1.0, x / 127.0) for x in vals)
+                elif norm and f == 'B':
                     vals = tuple(x / 255.0 for x in vals)
                 out.append(vals)
             return out
         m.positions = attr(1)
         m.normals = attr(2)
         uv = attr(5)
-        m.uv = [(u / 1024.0, v / 1024.0) for u, v in uv] if uv else None
+        # (shorts are 1024ths; halves final)
+        m.uv = ([(u, v) for u, v, *_ in uv] if m.attrs[5][2] == 'e' else [(u / 1024.0, v / 1024.0) for u, v, *_ in uv]) if uv else None
         meshes.append(m)
     materials = []
     p = mato
     for i in range(nmat):
+        # (the record and its entries within the file before they're read: a bad file is a ValueError)
+        if p + 0x18 > len(d) or p + 0x18 + (d[p + 0x14] + d[p + 0x15]) * 0x14 > len(d):
+            raise ValueError(f'material {i} outside the file')
         npar, nstate = d[p + 0x14], d[p + 0x15]
         mat = {'hash': struct.unpack_from('<I', d, p)[0], 'textures': {}, 'params': {}}
         for k in range(npar + nstate):
@@ -181,8 +224,8 @@ def main(argv):
     if argv[1] == 'info':
         print(f'{name}: version {version:#x}, {len(meshes)} meshes, {len(materials)} materials')
         for i, m in enumerate(meshes):
-            print(f'  mesh {i}: material {m.material}, node {m.node}, {m.nvert} vertices, {m.nidx} indices, '
-                  f'stride {m.stride}, attributes {sorted(m.attrs)}')
+            print(f'  mesh {i}: material {m.material}, palette {m.palette}, {m.nvert} vertices, {m.nidx} indices, '
+                  f'stride {m.stride}{"" if m.vstride == m.stride else " (packed at %d)" % m.vstride}, attributes {sorted(m.attrs)}')
         for i, mat in enumerate(materials):
             print(f'  material {i}: textures {mat["textures"]}')
     elif argv[1] == 'render':

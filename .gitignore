@@ -6,6 +6,9 @@
 !/.github/
 !/android/
 !/packaging/
+# (packaging/folders/*: each a game-folder slot with its README; whatever is put in one is the player's)
+/packaging/folders/*/*
+!/packaging/folders/*/README.txt
 /android/SDL/
 /android/.gradle/
 /android/build/
@@ -30,6 +33,8 @@
 __pycache__/
 *.pyc
 *.elf
+eboot.*
+*.sfo
 *.armv7
 *.ipa
 *.psarc

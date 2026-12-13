@@ -554,7 +554,7 @@ void Viewer::hakkeiPointer(float fx, float fy) {
 void Viewer::mysticTap(int spot) {
     if (!mystic.stage) return;
     const cr2::FieldScript::TouchAction* a = script->touchAction(field.gimmicks()[size_t(actionMark.gimmick)].name);
-    if (spot < 0 || !a || size_t(spot) >= a->spotNames.size()) return iaiEnd(false);
+    if (spot < 0 || !a || size_t(spot) >= a->spotNames.size() || size_t(spot) == a->markSpot()) return iaiEnd(false); // (the mark's own: not a tap - mysticPointer's rule)
     script->mysticTapSpot = a->spotNames[size_t(spot)];
     mystic.chose = spot, mystic.choseAt = uiClock;
     SDL_Log("%s: the mystic's tap - %s", field.info().name.c_str(), script->mysticTapSpot.c_str());
@@ -866,8 +866,10 @@ void Viewer::encountUpdate(const cr2::Vec3& p, bool paused) {
     if (!a || sum <= 0) return;
     const int r = int(encountRandom() % unsigned(sum));
     int at = 0, pick = -1;
+    // (MakeCouplingID's `r <= sum` gave the first slot one roll more and the last one less - area 6's last
+    // rare coupling 4 in 190, not its 5: each slot its own weight's rolls here, a departure)
     for (int k = 0; k < 10 && pick < 0; ++k)
-        if (r <= (at += a->rates[k])) pick = k;
+        if (r < (at += a->rates[k])) pick = k;
     if (pick < 0 || !battleData.coupling(a->couplings[pick])) return;
     encount.coupling = a->couplings[pick], encount.clock = 0, encount.updates = 0;
     SDL_Log("%s: an encounter (area %d, roll %d of %d%%): coupling %d", field.info().name.c_str(), encount.area, roll, encount.chance, encount.coupling);
@@ -903,9 +905,9 @@ bool Viewer::encountStep(float dt) {
     encount.coupling = 0, encount.fadeAt = -1, leaderHeldAt = -1;
     returnMap = field.info().name, std::memcpy(returnPlayer, player, sizeof player), returnHeading = heading; // (SaveWorkBeforeBattle)
     SDL_Log("play: battle %d - an encounter (characters %d, %d), %d updates after the hit", id, party[0], party[1], encount.updates);
-    if (ex.on) exploreLog("  an encounter: coupling " + std::to_string(id) + (ex.grind > 0 ? " (" + std::to_string(ex.grind - 1) + " more to fight first)" : "")),
-                ex.grind = std::max(ex.grind - 1, 0);
+    if (ex.on) exploreLog("  an encounter: coupling " + std::to_string(id) + (ex.grind > 0 ? " (" + std::to_string(ex.grind - 1) + " more to fight first)" : ""));
     if (startBattle(id, party, area)) {
+        if (ex.on) ex.grind = std::max(ex.grind - 1, 0); // (counted once it starts: one refused isn't one fought)
         startFight(2, 1u + uint32_t(battlesSkipped));
         fightingInFlow = true, randomBattle = true;
     }
@@ -944,10 +946,12 @@ void Viewer::drawGroundFx(const float* mvp) {
             if (!g.on) continue;
             ViewFigure& f = groundFigs[k * 5 + i];
             std::string err;
+            const float keep = time; // (its animation loaded rewinds the shared clock: the leader's and the map's)
             if (f.meshes.empty() && f.name.empty() && !loadFigure(std::string(kFigures[k]) + ".geom", f, &err)) {
                 SDL_Log("ground effect %s: %s", kFigures[k], err.c_str());
                 f.name = "-";
             }
+            time = keep;
             const float t = groundClock - g.at;
             if (f.meshes.empty() || !f.animLoaded || t > f.anim.duration()) {
                 g.on = false; // (played out)
@@ -1050,7 +1054,10 @@ void Viewer::drawResidents(const float* mvp) {
         const char* name = cr2::FieldScript::residentFigure(n);
         ViewFigure& f = residentFigs[n];
         std::string err;
-        if (f.meshes.empty() && f.name.empty() && !loadFigure(std::string(name) + ".geom", f, &err)) {
+        const float keep = time; // (as the ground effects': its own clock, the shared one kept)
+        const bool loaded = !(f.meshes.empty() && f.name.empty()) || loadFigure(std::string(name) + ".geom", f, &err);
+        time = keep;
+        if (!loaded) {
             SDL_Log("resident %s: %s", name, err.c_str());
             f.name = "-";
             continue;
@@ -1095,8 +1102,9 @@ void Viewer::refreshGimmicks() {
     if (want == shownGimmicks) return;
     shownGimmicks = want;
     std::string err;
+    const float keep = time; // (a gimmick shown mid-area: its figure's animation loaded, the shared clock kept)
     for (ViewFigure& g : gimmicks) unload(g);
-    gimmicks.clear(), gimmickIds.clear(), gimmickSerial.clear(), gimmickFace.clear(), gimmickColor.clear(), gimmickShadow.clear(), gimmickFidget.clear();
+    gimmicks.clear(), gimmickIds.clear(), gimmickNames.clear(), gimmickSerial.clear(), gimmickFace.clear(), gimmickColor.clear(), gimmickShadow.clear(), gimmickFidget.clear();
     for (const cr2::Gimmick& gm : field.gimmicks()) {
         if (gm.figure.empty() || !archive.contains(gm.figure + ".geom") || !script->visible(gm)) continue;
         ViewFigure g;
@@ -1111,7 +1119,7 @@ void Viewer::refreshGimmicks() {
         if (gm.kind == cr2::Gimmick::Npc) playMotion(g, "fn01");
         if (gm.kind == cr2::Gimmick::Box) playMotion(g, game.boxes.isOpen(gm.boxKind, gm.boxNumber) ? "fn02" : "fn01"); // (FldBox: closed fn01, open fn02)
         gimmicks.push_back(std::move(g));
-        gimmickIds.push_back(gm.id), gimmickSerial.push_back(0), gimmickColor.push_back(-1);
+        gimmickIds.push_back(gm.id), gimmickNames.push_back(gm.name), gimmickSerial.push_back(0), gimmickColor.push_back(-1);
         gimmickShadow.push_back(gm.kind == cr2::Gimmick::Npc || gm.kind == cr2::Gimmick::Box);
         Fidget fd;
         fd.party = gm.kind == cr2::Gimmick::Npc && gm.figure.size() >= 4 && gm.figure.compare(0, 3, "c00") == 0 && gm.figure[3] >= '1' && gm.figure[3] <= '6';
@@ -1121,6 +1129,7 @@ void Viewer::refreshGimmicks() {
         fc.yaw = std::atan2(g.place.m[2], g.place.m[0]);
         gimmickFace.push_back(fc);
     }
+    time = keep;
 }
 bool Viewer::enterMap(const std::string& map, const std::string& at, const std::string& entry) {
     const auto row = std::find_if(table.begin(), table.end(), [&](const cr2::MapInfo& m) { return m.name == map; });
@@ -1129,10 +1138,14 @@ bool Viewer::enterMap(const std::string& map, const std::string& at, const std::
         return false;
     }
     std::string err;
-    if (!field.load(archive, *row, &err)) {
+    // (loaded aside, then taken: a map that won't load - a damaged copy - leaves the area it was in whole,
+    // not a field emptied under its figures, script and leader)
+    cr2::FieldMap next;
+    if (!next.load(archive, *row, &err)) {
         SDL_Log("%s: %s", map.c_str(), err.c_str());
         return false;
     }
+    field = std::move(next);
     unload(mapFigure);
     mapFigure = ViewFigure();
     if (!field.figureName().empty() && !loadFigure(field.figureName() + ".geom", mapFigure, &err))
@@ -1497,8 +1510,12 @@ void Viewer::advance(float dt, float sx, float sy, bool run) {
                     ++saveTicks;
                     if (saveStage == 2 && saveTicks >= 4) { // (the choice gone: "Saved", the save)
                         saveFailed = !writeSave();
-                        if (!saveFailed && saveExists("cont.txt") && !crstorage::replaceFile(savePath("cont.txt"), "")) // (Cr3Util_Delete_ContData)
+                        if (!saveFailed && saveExists("cont.txt") && (!keepUnreadable("cont.txt") || !crstorage::replaceFile(savePath("cont.txt"), ""))) { // (Cr3Util_Delete_ContData)
+                            // (not "Saved": the title's Continue would take the older continue data over this save - the
+                            // failure shown, saving again clears it)
                             SDL_Log("could not clear continue data");
+                            saveFailed = true;
+                        }
                         saveStage = 3, saveTicks = 0, saveCloseAt = -1;
                     } else if (saveStage == 3 && saveTicks >= (saveFailed ? 60 : 20)) {
                         saveStage = 4, saveTicks = 0, saveCloseAt = uiClock, saveCloseFrom = uiClock - saveStart; // (its close)
@@ -1695,11 +1712,20 @@ void Viewer::branchAfterField() {
         return;
     }
     fieldExitHold = -1;
+    // An exit's map that won't load (enterMap false: not in the table, or a damaged copy): the area it was
+    // left from entered again where the leader stands - its entry's fade in and the leader's control back,
+    // not the exit's fade out held over the field; the exit itself not taken again till it is left
+    auto stayInArea = [this](const std::string& to) {
+        const std::string here = field.info().name;
+        SDL_Log("play: %s won't load - %s entered again", to.c_str(), here.c_str());
+        if (!enterMap(here, "")) SDL_Log("play: %s won't load either - the field left as it was", here.c_str());
+        exitsArmed = false;
+    };
     if (!n.popPoint.empty()) {
         const std::string pp = n.popPoint;
         n.popPoint.clear();
         SDL_Log("play: to %s", pp.c_str());
-        enterMap(pp.substr(0, 5), pp);
+        if (!enterMap(pp.substr(0, 5), pp)) stayInArea(pp);
         return;
     }
     if (n.changeDungeon >= 0 && n.changeArea >= 0) { // (ChangeDungeon / ChangeArea: the area's own entry place)
@@ -1708,7 +1734,7 @@ void Viewer::branchAfterField() {
         else std::snprintf(map, sizeof map, "d%02d%02d", n.changeDungeon, n.changeArea + 1);
         n.changeDungeon = n.changeArea = -1;
         SDL_Log("play: to %s", map);
-        enterMap(map, "");
+        if (!enterMap(map, "")) stayInArea(map);
         return;
     }
     if (n.battle >= 0) {
@@ -1774,12 +1800,13 @@ void Viewer::returnToField(int mode) {
         const std::string pp = n.popPoint;
         n.popPoint.clear();
         SDL_Log("play: to %s (%s)", pp.c_str(), entry.c_str());
-        enterMap(pp.substr(0, 5), pp, entry);
+        if (enterMap(pp.substr(0, 5), pp, entry)) return;
+        SDL_Log("play: %s won't load - back to %s instead", pp.c_str(), returnMap.c_str()); // (where it was left from)
     } else {
         SDL_Log("play: back to %s (%s)", returnMap.c_str(), entry.c_str());
-        std::memcpy(player, returnPlayer, sizeof player), heading = returnHeading;
-        enterMap(returnMap, "", entry);
     }
+    std::memcpy(player, returnPlayer, sizeof player), heading = returnHeading;
+    if (!enterMap(returnMap, "", entry)) SDL_Log("play: %s won't load - the field left as it was", returnMap.c_str());
 }
 // a list whose L / R is its switch (ScrollListMenu::PartsUpdate: 0x200 / 0x400 its
 // ScrollListSwitchButton's left / right, +0x48 = 8 - CampItemListMenu::Update the other category,
@@ -4870,7 +4897,10 @@ void Viewer::drawFieldUi(int w, int h) {
     // SetBatteryWindowParameter -, and in the field once its level is under 20%, looked at
     // every 10 s - InterfaceMain::Update)
     if (campOpen || shopBatteryShown() || pub.stage) drawBattery(view);
-    else if (tabShown && batteryLow) drawBattery(view);
+    else if (tabShown) { // (looked at here too: batteryLow is set by the look, which drawBattery alone made)
+        updateBattery();
+        if (batteryLow) drawBattery(view);
+    }
 }
 void Viewer::updateBattery() {
     if (uiClock - batteryFrameAt < 1.0f) return;

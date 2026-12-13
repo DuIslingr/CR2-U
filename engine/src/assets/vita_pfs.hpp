@@ -33,7 +33,8 @@ public:
     // files.db and unicv.db read and checked against the key, every entry found on disk (its
     // first sector's signature checked too); nothing written
     Failure mount(const std::filesystem::path& root, const uint8_t klicensee[16]);
-    // the image's tree written under `dest` (made if missing); a file it fails on is removed
+    // the image's tree written under `dest` (made if missing; not the dump's own folder); each file moved
+    // in place only once all its sectors check - one it fails on is left as it was
     Failure decryptAll(const std::filesystem::path& dest, const Progress& progress = {});
 
     const std::string& detail() const { return detail_; } // (what failed, for the log)

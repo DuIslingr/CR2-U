@@ -2,14 +2,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
 
 #include "squirrel.h"
 #include "sqstdaux.h"
-#include "sqstdblob.h"
-#include "sqstdio.h"
 
 namespace cr2 {
 
@@ -84,7 +83,10 @@ private:
         default: return false;
         }
     }
-    bool proto() {
+    bool proto(int depth = 0) {
+        // (functions within functions: the game's nest a few deep - a stream nesting thousands
+        // would run the native stack out here, and in sq_readclosure after)
+        if (depth > 64) return false;
         int32_t n[8]; // literals, parameters, outer values, locals, line infos, default params, instructions, functions
         if (!integer() || !object() || !object() || !integer()) return false; // PART, source, name, PART
         for (int32_t& k : n)
@@ -102,15 +104,15 @@ private:
         for (int32_t i = 0; i < n[3]; ++i)
             if (!object() || !integer() || !integer() || !integer()) return false; // name, pos, start op, end op
         if (!integer()) return false;
-        for (int32_t i = 0; i < 2 * n[4]; ++i)
-            if (!integer()) return false; // SQLineInfo: line, op
+        for (int32_t i = 0; i < n[4]; ++i)
+            if (!integer() || !integer()) return false; // SQLineInfo: line, op (2 * n could overflow)
         if (!integer()) return false;
         for (int32_t i = 0; i < n[5]; ++i)
             if (!integer()) return false;
         if (!integer() || !copy(8 * size_t(n[6]))) return false; // SQInstruction: always 8 bytes
         if (!integer()) return false;
         for (int32_t i = 0; i < n[7]; ++i)
-            if (!proto()) return false;
+            if (!proto(depth + 1)) return false;
         return integer() && copy(2); // stack size; generator, varparams (bools)
     }
 
@@ -188,8 +190,13 @@ int NativeCall::integer(int i, int fallback) const {
     SQInteger n;
     SQFloat f;
     SQBool b;
+    // (a float first and by itself: sq_getinteger casts one too, and a NaN or one past the
+    // range made that cast undefined - those take the fallback)
+    if (sq_gettype(v_, i + 2) == OT_FLOAT && SQ_SUCCEEDED(sq_getfloat(v_, i + 2, &f))) {
+        const double t = std::trunc(double(f));
+        return std::isfinite(t) && t >= -2147483648.0 && t <= 2147483647.0 ? int(t) : fallback;
+    }
     if (SQ_SUCCEEDED(sq_getinteger(v_, i + 2, &n))) return int(n);
-    if (SQ_SUCCEEDED(sq_getfloat(v_, i + 2, &f))) return int(f);
     if (SQ_SUCCEEDED(sq_getbool(v_, i + 2, &b))) return b ? 1 : 0;
     return fallback;
 }
@@ -208,7 +215,9 @@ float NativeCall::member(int i, const char* name, float fallback) const {
     const SQInteger top = sq_gettop(v_);
     sq_pushstring(v_, name, -1);
     float out = fallback;
-    if (SQ_SUCCEEDED(sq_get(v_, i + 2))) {
+    // (raw: a plain field read - sq_get could run a script's _get, its stack growing under the
+    // reference the result is written through)
+    if (SQ_SUCCEEDED(sq_rawget(v_, i + 2))) {
         SQFloat f;
         SQInteger n;
         if (SQ_SUCCEEDED(sq_getfloat(v_, -1, &f))) out = float(f);
@@ -283,10 +292,9 @@ ScriptVM::ScriptVM() {
     vm_ = sq_open(1024);
     sq_setforeignptr(vm_, this);
     sq_setprintfunc(vm_, scriptError);
-    sq_pushroottable(vm_);
-    sqstd_register_bloblib(vm_); // (the game registers these two)
-    sqstd_register_iolib(vm_);
-    sq_pop(vm_, 1);
+    // (no blob or io library: the game's binary carries neither - none of their names, dofile,
+    // writeclosuretofile, readn ... - and no script asks for one; io would hand an archive's
+    // script, a mod's, the files the player's account can reach, saves included)
     sqstd_seterrorhandlers(vm_);
     bindNatives();
 }
@@ -345,15 +353,21 @@ bool ScriptVM::load(const std::vector<uint8_t>& bytecode, const std::string& nam
 bool ScriptVM::runMain() {
     sq_pushroottable(vm_);
     const bool ok = SQ_SUCCEEDED(sq_call(vm_, 1, SQFalse, SQTrue));
+    if (waiting()) { // (a WaitFrame outside any function: main never ends - the VM given up)
+        dead_ = true;
+        error_ = "the script's main waited (a WaitFrame outside a function)";
+        return false;
+    }
     sq_pop(vm_, 1); // the closure
     return ok;
 }
 
 bool ScriptVM::hasFunction(const std::string& function) const {
+    const SQInteger top = sq_gettop(vm_); // (restored on every way out: a name that's no function too)
     sq_pushroottable(vm_);
     sq_pushstring(vm_, function.c_str(), -1);
     const bool found = SQ_SUCCEEDED(sq_get(vm_, -2)) && sq_gettype(vm_, -1) == OT_CLOSURE;
-    sq_settop(vm_, sq_gettop(vm_) - (found ? 2 : 1));
+    sq_settop(vm_, top);
     return found;
 }
 
@@ -392,6 +406,7 @@ std::string ScriptVM::findFunction(const std::string& name) const {
 }
 
 bool ScriptVM::call(const std::string& function, const std::vector<int>& args) {
+    if (dead_) return false;
     const SQInteger top = sq_gettop(vm_);
     sq_pushroottable(vm_);
     sq_pushstring(vm_, function.c_str(), -1);
@@ -408,7 +423,7 @@ bool ScriptVM::call(const std::string& function, const std::vector<int>& args) {
     return ok;
 }
 
-bool ScriptVM::waiting() const { return sq_getvmstate(vm_) == SQ_VMSTATE_SUSPENDED; }
+bool ScriptVM::waiting() const { return !dead_ && sq_getvmstate(vm_) == SQ_VMSTATE_SUSPENDED; }
 
 bool ScriptVM::resume() {
     if (!waiting()) return true;

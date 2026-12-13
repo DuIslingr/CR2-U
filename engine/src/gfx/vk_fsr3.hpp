@@ -44,6 +44,9 @@ public:
     bool needsResize(int renderW, int renderH, int outW, int outH) const;
     bool resize(int renderW, int renderH, int outW, int outH);
     void dispatch(VkCommandBuffer cmd, int slot, const Fsr3Inputs& in);
+    // The frame's command buffer, submitted (true) or refused (false): a refused one's first-dispatch set-up
+    // (the images' layouts and clears, the Lanczos table) never ran - recorded again by the next dispatch
+    void submitted(bool accepted);
 
     static int jitterPhaseCount(int renderW, int outW);
     static void jitter(int index, int phaseCount, float& x, float& y);
@@ -100,6 +103,7 @@ private:
     std::array<Image, kImageCount> images_{};
     int renderW_ = 0, renderH_ = 0, outW_ = 0, outH_ = 0;
     bool firstExecution_ = true, lutUploaded_ = false;
+    bool setUpPending_ = false, lutPending_ = false; // (recorded since the last submit: undone by a refused one)
     uint32_t resourceFrameIndex_ = 0;
     // Constants carried between frames
     float jitterPrev_[2] = {0, 0}, jitterCur_[2] = {0, 0};

@@ -104,7 +104,11 @@ ParsedMessage parseMessage(const std::string& t, int maxLines) {
         if (ch != '\r' && ch != '\n') line.text += ch;
         ++i;
     }
-    if (!line.text.empty() || !page.lines.empty()) endPage();
+    // (a last page of commands alone keeps a timed stop it has - \m\w40\* waits 2 s with nothing typed -;
+    // none of the game's messages has one, a translation's may)
+    bool timed = false;
+    for (const TextStop& s : page.stops) timed |= s.wait > 0;
+    if (!line.text.empty() || !page.lines.empty() || timed) endPage();
     return out;
 }
 

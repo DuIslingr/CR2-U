@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
@@ -18,6 +19,7 @@ import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.InstructionIterator;
+import ghidra.program.model.lang.Register;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.scalar.Scalar;
 import ghidra.program.model.symbol.Reference;
@@ -144,6 +146,9 @@ public class ExportFeatures extends GhidraScript {
                             }
                         }
                     }
+                    // (another write to a register with a movw pending: the pair is broken, its movt not this one's)
+                    for (Object o : ins.getResultObjects())
+                        if (o instanceof Register && movwAt.remove(((Register) o).getName()) != null) movwLo.remove(((Register) o).getName());
                     for (int op = 0; op < ins.getNumOperands(); ++op)
                         for (Object o : ins.getOpObjects(op))
                             if (o instanceof Scalar) {
@@ -156,13 +161,15 @@ public class ExportFeatures extends GhidraScript {
                 int blocks = 0;
                 CodeBlockIterator bi = bbm.getCodeBlocksContaining(f.getBody(), monitor);
                 while (bi.hasNext()) { bi.next(); ++blocks; }
-                w.printf("{\"entry\":\"%s\",\"names\":%s,\"thunk\":%b,\"external\":%b,\"size\":%d,\"ninstr\":%d,"
+                w.printf(Locale.ROOT, "{\"entry\":\"%s\",\"names\":%s,\"thunk\":%b,\"external\":%b,\"size\":%d,\"ninstr\":%d,"
                          + "\"blocks\":%d,\"mn\":%s,\"calls\":%s,\"strings\":%s,\"consts\":[%s]}%n",
                          f.getEntryPoint(), list(names), f.isThunk(), isImport(f), f.getBody().getNumAddresses(),
                          ninstr, blocks, json(mn.toString().trim()), list(calls), list(strings), String.join(",", consts));
                 ++n;
             }
+            // (PrintWriter keeps its write errors to itself: a full disk would pass for a finished export)
+            if (w.checkError()) throw new java.io.IOException("ExportFeatures: writing " + out + " failed");
         }
-        println("ExportFeatures: " + n + " functions -> " + out);
+        println("ExportFeatures: " + n + " functions -> " + out + (monitor.isCancelled() ? " (cancelled: incomplete)" : ""));
     }
 }

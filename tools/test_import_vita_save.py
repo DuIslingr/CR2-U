@@ -41,8 +41,11 @@ class ImportTests(unittest.TestCase):
     def test_cr3_truncation_and_bad_nibbles_rejected(self):
         with self.assertRaises(vita.InvalidSave):
             vita.cr3_json(encoded({"ok": True})[:-1])
-        with self.assertRaises(vita.InvalidSave):
-            vita.cr3_json(struct.pack("<I", 2) + b"aa")
+        # (a plain payload whose first two bytes decode past a nibble: the nibble check, not base64, rejects it)
+        bad = bytearray(encoded({"ok": True}, compressed=False))
+        bad[4] = bad[5] = 0x91  # ((0x91 + 1) ^ "m") = 0xff
+        with self.assertRaisesRegex(vita.InvalidSave, "nibble"):
+            vita.cr3_json(bytes(bad))
 
     def test_cr3_nested_play_payload(self):
         doc = {"flags": [1, 2]}
@@ -86,12 +89,47 @@ class ImportTests(unittest.TestCase):
             original = Path.replace
             def fail_second(source, target):
                 if source.name == "save2.txt":
+                    # (the first already replaced: the rollback has something to undo)
+                    self.assertEqual((p / "save1.txt").read_text(), "new1")
                     raise OSError("simulated full disk")
                 return original(source, target)
-            with mock.patch.object(Path, "replace", fail_second), self.assertRaises(OSError):
+            with mock.patch.object(Path, "replace", fail_second), self.assertRaisesRegex(OSError, "simulated full disk"):
                 vita.install({"save1.txt": "new1", "save2.txt": "new2"}, p, True)
             self.assertEqual((p / "save1.txt").read_text(), "old1")
             self.assertEqual((p / "save2.txt").read_text(), "old2")
+
+    def test_cr2_options_are_floats_then_language_screen_and_quality(self):
+        system = bytearray(0xb8)
+        for at, v in ((0x80, 80.0), (0x84, 60.0), (0x88, 40.0)):  # (Cr3OptionData's volumes)
+            struct.pack_into("<f", system, at, v)
+        struct.pack_into("<i", system, 0x8c, 2)
+        system[0x90] = 1  # (the screen: not the quality)
+        system[0x91] = 2  # (the quality: Low)
+        self.assertEqual(vita.cr2_options(system), [2, 2, 80, 60, 40])  # (as the native importer's fixture)
+        system[0x91] = 7  # (none of the three: High)
+        self.assertEqual(vita.cr2_options(system)[1], 0)
+
+    def test_cr3_null_section_is_an_invalid_save(self):
+        with self.assertRaises(vita.InvalidSave):
+            vita.cr3_save({"savedata": None, "profile": {}})
+
+    def test_unreadable_suspend_keeps_the_manual_save(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "PCSG00498"
+            root.mkdir()
+            system = bytearray(0xb8)
+            struct.pack_into("<H", system, 2, 0x3f6)
+            struct.pack_into("<H", system, 0, vita.crc(system))
+            (root / "SAVEDATA0020.bin").write_bytes(system)
+            save = bytearray(0x910)
+            struct.pack_into("<H", save, 2, 0x3f6)
+            struct.pack_into("<H", save, 0, vita.crc(save))
+            (root / "SAVEDATA0021.bin").write_bytes(save)
+            (root / "SAVEDATA0022.bin").mkdir()  # (a suspend that can't be read)
+            outputs, notes = vita.convert(root, "cr2")
+            self.assertIn("save1.txt", outputs)
+            self.assertEqual(outputs["cont.txt"], outputs["save1.txt"])
+            self.assertTrue(any("suspend" in n for n in notes))
 
     def test_permanent_bonuses_are_not_double_counted(self):
         data = bytearray(0xc24)

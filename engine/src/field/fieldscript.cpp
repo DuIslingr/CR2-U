@@ -108,21 +108,23 @@ void FieldScript::bind() {
         // the leader, which GetPos_X / _Y then report and a Gimmick_CameraMove slides from)
         const bool followed = !camera_.scripted();
         camera_.mode = c.integer(0);
-        if (camera_.mode == 0) camera_.direct = false, camera_.frames = 0;
-        else if (followed) camera_.x = shownX_, camera_.y = shownY_;
+        // (the scroll as it stands from here where the mode moves it; a scripted one it leaves where it is - and
+        // GetPos_X / _Y this turn still the step before, as the original's script reads it, the slide's step after)
+        if (camera_.mode == 0) camera_.direct = false, camera_.frames = 0, slideStepped_ = false;
+        else if (followed) camera_.x = shownX_, camera_.y = shownY_, slideStepped_ = false;
     });
     vm.setNative("Cr3FieldMapCamera", "SetPos", [this](NativeCall& c) {
-        camera_.direct = true, camera_.frames = 0;
+        camera_.direct = true, camera_.frames = 0, slideStepped_ = false;
         camera_.x = c.number(0), camera_.y = c.number(1);
     });
     vm.setNative("Cr3FieldMapCamera", "CalcParameter", [this](NativeCall& c) {
-        camera_.direct = true;
+        camera_.direct = true, slideStepped_ = false;
         camera_.frames = std::max(c.integer(0), 1), camera_.t = 0;
         camera_.fromX = c.number(1), camera_.fromY = c.number(2), camera_.toX = c.number(3), camera_.toY = c.number(4);
         camera_.x = camera_.fromX, camera_.y = camera_.fromY;
     });
-    vm.setNative("Cr3FieldMapCamera", "GetPos_X", [this](NativeCall& c) { c.result(camera_.scripted() ? camera_.x : shownX_); });
-    vm.setNative("Cr3FieldMapCamera", "GetPos_Y", [this](NativeCall& c) { c.result(camera_.scripted() ? camera_.y : shownY_); });
+    vm.setNative("Cr3FieldMapCamera", "GetPos_X", [this](NativeCall& c) { c.result(camera_.scripted() ? slideStepped_ ? slideBefore_[0] : camera_.x : shownX_); });
+    vm.setNative("Cr3FieldMapCamera", "GetPos_Y", [this](NativeCall& c) { c.result(camera_.scripted() ? slideStepped_ ? slideBefore_[1] : camera_.y : shownY_); });
     vm.setNative("Cr3FieldMapCharacter", "SetVisible", [this](NativeCall& c) { playerVisible_ = c.boolean(0, true); });
     auto alpha = [](GimmickState& g, NativeCall& c, int at) {
         g.alphaFrom = c.number(at), g.alphaTo = c.number(at + 1), g.alphaUpdates = c.integer(at + 2), g.alphaTick = 0;
@@ -191,6 +193,7 @@ void FieldScript::bind() {
 
 bool FieldScript::enter(const std::string& map, const std::vector<Gimmick>& gimmicks, const std::string& entry) {
     error_.clear();
+    slideStepped_ = false;
     playerVisible_ = true, placement_ = Placement(), playerAlpha_ = GimmickState(); // (FldMain makes the leader again)
     fieldCharacters_[0] = state_.party[0], fieldCharacters_[1] = state_.party[1];
     if (state_.party[1] < 0) state_.active = 0;
@@ -201,7 +204,9 @@ bool FieldScript::enter(const std::string& map, const std::vector<Gimmick>& gimm
     area_ = std::atoi(map.substr(3, 2).c_str()) - 1;
     state_.dungeon = dungeon_, state_.area = area_; // (GetDungeonNum / GetAreaNum: a vista's too)
     const std::string script = map[0] == 't' ? "t01" : "d" + map.substr(1, 2);
-    if (!vm_ || script != script_) {
+    // (the last area's call still waiting: Squirrel can't end it where it waits, and resumed it
+    // would run on against this area - the script loaded afresh, as a new dungeon's)
+    if (!vm_ || script != script_ || vm_->waiting()) {
         vm_ = std::make_unique<ScriptVM>();
         bind();
         std::vector<uint8_t> bytecode;
@@ -275,13 +280,19 @@ bool FieldScript::tick() {
     // a slide: FldMap::ExecuteCameraMove, run from FldMap::Update after the script's turn (so
     // in CalcParameter's own update), puts the scroll at start + step x (frames - remaining) and
     // counts remaining down from frames: steps 0 .. frames - 1, done - and held - a step short
-    // of the end (a slide of 1 frame never moves)
-    if (camera_.frames > 0 && camera_.t < camera_.frames - 1) {
+    // of the end (a slide of 1 frame never moves). Stepped here, before the script's turn, the
+    // script's GetPos_X / _Y are given the step before (the one the original's script reads).
+    // In a mode other than 0 and 1 the scroll is held: FldMap::Update runs neither
+    // ExecuteCameraMove nor CalcScroll then
+    if ((camera_.mode == 0 || camera_.mode == 1) && camera_.frames > 0 && camera_.t < camera_.frames - 1) {
+        slideBefore_[0] = camera_.x, slideBefore_[1] = camera_.y, slideStepped_ = true;
         const float k = float(++camera_.t) / float(camera_.frames);
         camera_.x = camera_.fromX + (camera_.toX - camera_.fromX) * k;
         camera_.y = camera_.fromY + (camera_.toY - camera_.fromY) * k;
     }
-    if (!events_->update(vm_.get())) return error_ = events_->error(), false;
+    const bool ok = events_->update(vm_.get());
+    slideStepped_ = false;
+    if (!ok) return error_ = events_->error(), false;
     return true;
 }
 
@@ -298,7 +309,7 @@ bool FieldScript::runToEnd(int maxUpdates) {
     };
     for (; ok && !running() && moving() && k < maxUpdates; ++k) ok = tick();
     events_->autoPage = keep;
-    return ok && !running();
+    return ok && !running() && !moving(); // (false: the budget spent before it settled)
 }
 
 bool FieldScript::visible(const Gimmick& g) const {

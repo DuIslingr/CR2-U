@@ -21,6 +21,10 @@ bool fail(std::string* error, const char* what) {
     return false;
 }
 
+// The largest side a texture of the game's may have (its biggest are 2048; GL's common limit 16384).
+// The pixels are allocated only after this and the payload check: a 52-byte header can say 65535x65535.
+constexpr int kMaxSide = 16384;
+
 // ------------------------------------------------------------------ PVRTC 4bpp (CR1:U's decoder)
 
 uint32_t twiddle(uint32_t bx, uint32_t by, uint32_t bw, uint32_t bh) {
@@ -244,10 +248,9 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
         const uint32_t flags = rd32(&f[0x10]), type = flags & 0xff;
         const uint8_t* d = f.data() + 0x34;
         const size_t avail = f.size() - 0x34;
-        if (w <= 0 || h <= 0) return fail(error, "bad PVR size");
+        if (w <= 0 || h <= 0 || w > kMaxSide || h > kMaxSide) return fail(error, "bad PVR size");
         out.width = w, out.height = h;
         out.bottomUp = flags & 0x10000;
-        out.rgba.assign(size_t(w) * h * 4, 255);
         const size_t px = size_t(w) * h;
         // OGL_*: 0x10 RGBA4444, 0x11 RGBA5551, 0x12 RGBA8888, 0x13 RGB565, 0x15 RGB888, 0x16 I8,
         // 0x17 AI88, 0x19 PVRTC 4bpp, 0x1b A8
@@ -262,7 +265,10 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
             {0x1b, "A8", 1, {1, {0, 0, 0, 0}, {0, 0, 0, 8}}, false, true},
         };
         if (type == 0x19) {
-            if (avail < std::max<size_t>(px / 2, 32)) return fail(error, "PVRTC data truncated");
+            // decodePvrtc4's block grid: at least 2x2 blocks, twiddled - a power of two each way
+            if ((w & (w - 1)) || (h & (h - 1))) return fail(error, "PVRTC not a power of two");
+            if (avail < size_t(std::max(w / 4, 2)) * size_t(std::max(h / 4, 2)) * 8) return fail(error, "PVRTC data truncated");
+            out.rgba.assign(px * 4, 255);
             decodePvrtc4(d, w, h, out.rgba.data());
             out.format = "PVR2 PVRTC4";
             return true;
@@ -270,6 +276,7 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
         for (const auto& k : kPlain)
             if (k.type == type) {
                 if (avail < px * size_t(k.bytes)) return fail(error, "PVR data truncated");
+                out.rgba.assign(px * 4, 255);
                 decodePacked(d, w, h, k.p, k.la, k.a, out.rgba.data());
                 out.alphaOnly = k.a;
                 out.format = std::string("PVR2 ") + k.name;
@@ -281,7 +288,7 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
         const uint64_t pf = uint64_t(rd32(&f[8])) | uint64_t(rd32(&f[12])) << 32;
         const int h = int(rd32(&f[0x18])), w = int(rd32(&f[0x1c]));
         const uint32_t meta = rd32(&f[0x30]);
-        if (w <= 0 || h <= 0 || 52 + size_t(meta) > f.size()) return fail(error, "bad PVR3 header");
+        if (w <= 0 || h <= 0 || w > kMaxSide || h > kMaxSide || 52 + size_t(meta) > f.size()) return fail(error, "bad PVR3 header");
         // metadata: FourCC 'PVR\3', key 3 = orientation (x, y, z bytes; y set: the rows run bottom-up)
         for (size_t p = 52; p + 12 <= 52 + size_t(meta);) {
             const uint32_t key = rd32(&f[p + 4]), size = rd32(&f[p + 8]);
@@ -291,10 +298,10 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
         const uint8_t* d = f.data() + 52 + meta;
         const size_t avail = f.size() - 52 - meta, px = size_t(w) * h;
         out.width = w, out.height = h;
-        out.rgba.assign(px * 4, 255);
         if ((pf >> 32) == 0) {
             if (pf == 6) { // ETC1
                 if (avail < size_t((w + 3) / 4) * size_t((h + 3) / 4) * 8) return fail(error, "ETC1 data truncated");
+                out.rgba.assign(px * 4, 255);
                 decodeEtc1(d, w, h, out.rgba.data());
                 out.format = "PVR3 ETC1";
                 return true;
@@ -305,8 +312,10 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
         char names[4];
         int bits[4];
         int total = 0;
-        for (int k = 0; k < 4; ++k) names[k] = char(f[8 + k]), bits[k] = f[12 + k], total += bits[k];
-        if (total % 8) return fail(error, "unsupported PVR3 bit layout");
+        bool wide = false;
+        for (int k = 0; k < 4; ++k) names[k] = char(f[8 + k]), bits[k] = f[12 + k], total += bits[k], wide |= bits[k] >= 32;
+        // decodePacked reads a pixel into 32 bits and masks each channel with 32-bit shifts
+        if (total % 8 || total == 0 || total > 32 || wide) return fail(error, "unsupported PVR3 bit layout");
         // channels of 8 bits each are stored byte by byte in order; packed ones from the top bit down
         Packed p{total / 8, {0, 0, 0, 0}, {0, 0, 0, 0}};
         bool all8 = true, lum = false;
@@ -320,6 +329,7 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
             p.bits[c] = bits[k];
         }
         if (avail < px * size_t(p.bytes)) return fail(error, "PVR3 data truncated");
+        out.rgba.assign(px * 4, 255);
         decodePacked(d, w, h, p, lum, false, out.rgba.data());
         out.format = std::string("PVR3 ") + std::string(names, strnlen(names, 4));
         for (int k = 0; k < 4 && names[k]; ++k) out.format += (k ? "." : " ") + std::to_string(bits[k]);
@@ -335,11 +345,11 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
         const uint8_t* d = f.data() + data;
         const size_t avail = f.size() - data, px = size_t(w) * h;
         out.width = w, out.height = h;
-        out.rgba.assign(px * 4, 255);
         const uint32_t base = format & 0xff000000u, swz = format & 0x0000f000u;
         if (base == 0x85000000u || base == 0x86000000u || base == 0x87000000u) { // UBC1 / UBC2 / UBC3
             const int bc = base == 0x85000000u ? 1 : base == 0x86000000u ? 2 : 3;
             if (avail < size_t((w + 3) / 4) * size_t((h + 3) / 4) * (bc == 1 ? 8 : 16)) return fail(error, "GXT BC data truncated");
+            out.rgba.assign(px * 4, 255);
             decodeBc(d, w, h, bc, swizzled, out.rgba.data());
             out.format = "GXT UBC" + std::to_string(bc);
             glRowOrder(out);
@@ -351,6 +361,7 @@ bool decodeImg(const std::vector<uint8_t>& f, Image& out, std::string* error) {
         else if (base == 0x00000000u && swz == 0x6000) bytes = 1; // U8 R000: alpha
         else return fail(error, "unsupported GXT format");
         if (avail < px * size_t(bytes)) return fail(error, "GXT data truncated");
+        out.rgba.assign(px * 4, 255);
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x) {
                 const size_t i = swizzled ? vitaSwizzle(x, y, w, h) : size_t(y) * w + x;

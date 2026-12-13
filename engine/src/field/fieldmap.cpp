@@ -67,7 +67,10 @@ bool readFigure(const MvglArchive& a, const std::string& name, Geom& g, Skeleton
                 uint32_t from, to = uint32_t(d.size());
                 std::memcpy(&from, &d[8 + 4 * k], 4);
                 if (k + 1 < count) std::memcpy(&to, &d[8 + 4 * (k + 1)], 4);
-                if (from <= to && to <= d.size()) names.emplace_back(reinterpret_cast<const char*>(&d[from]), to - from);
+                // (a bad range kept as an empty name: the later ones stay on their joints' indices -
+                // readGimmicks takes the joint by it)
+                if (from <= to && to <= d.size()) names.emplace_back(reinterpret_cast<const char*>(d.data()) + from, to - from);
+                else names.emplace_back();
             }
     }
     return true;
@@ -99,8 +102,9 @@ Mat4 screen(float scale, float offsetX, float offsetY) {
 } // namespace
 
 bool FieldMap::load(const MvglArchive& a, const MapInfo& info, std::string* error) {
+    MapInfo want = info; // (`info` may be our own info_ - the reset would clear it)
     *this = FieldMap();
-    info_ = info;
+    info_ = std::move(want);
     std::vector<std::string> pNames;
     if (!readFigure(a, info.name + "c", c_, cSkel_, cWorld_, names_)) return fail(error, info.name + "c: not in the archive");
     if (readFigure(a, info.name + "p", p_, pSkel_, pWorld_, pNames)) {
@@ -121,8 +125,11 @@ bool FieldMap::load(const MvglArchive& a, const MapInfo& info, std::string* erro
     if (a.read(info.name + "p.phys", phys) && parsePhys(phys, scene, &err)) {
         collision_.addScene(scene);
         for (const PhysBody& b : scene.bodies) {
-            PhysScene one = scene;
+            PhysScene one; // (the body and its own shape alone, not a copy of every other's)
+            one.surfaces = scene.surfaces;
+            one.shapes = {scene.shapes[b.shape]};
             one.bodies = {b};
+            one.bodies[0].shape = 0;
             one.bodies[0].contactResponse = true;
             Exit e;
             e.pop = b.name;

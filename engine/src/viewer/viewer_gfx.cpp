@@ -6,6 +6,8 @@
 #include "gfx/cache_trim.hpp"
 #include "platform/atomic_file.hpp"
 
+#include <charconv>
+
 namespace cr2_viewer {
 
 #include "gfx/dotnumtable.inc"
@@ -112,8 +114,11 @@ bool Viewer::applySettingLine(const std::string& text, bool* kindSeen) {
         return true;
     }
     char key[64];
-    int v = 0;
-    if (std::sscanf(line, " %63[a-z_] = %d", key, &v) != 2) return false;
+    int v = 0, at = 0;
+    // (the number by from_chars: %d's past int's range is undefined - fps=99999999999 refused, not wrapped)
+    if (std::sscanf(line, " %63[a-z_] = %n", key, &at) != 1 || at == 0) return false;
+    const char* num = line + at + (line[at] == '+' && line[at + 1] != '-');
+    if (const auto [end, ec] = std::from_chars(num, num + std::strlen(num), v); ec != std::errc()) return false;
     const std::string k = key;
     if (k == "display") s.display = std::clamp(v, 0, 2);
     else if (k == "fullscreen_kind") s.fullscreenKind = std::clamp(v, 1, 2);
@@ -196,7 +201,10 @@ void Viewer::saveSettings() const {
             char line[256];
             while (std::fgets(line, sizeof line, f)) {
                 const std::string l(line, std::strcspn(line, "\r\n"));
-                if (const size_t eq = l.find('='); eq != std::string::npos) had[l.substr(0, eq)] = l;
+                // (its key as applySettingLine reads it: " display = 2" is display's)
+                const size_t from = l.find_first_not_of(" \t\v\f"), to = from == std::string::npos ? from : l.find_first_not_of("abcdefghijklmnopqrstuvwxyz_", from);
+                if (to != std::string::npos && to > from && to - from < 64)
+                    if (const size_t eq = l.find_first_not_of(" \t\v\f", to); eq != std::string::npos && l[eq] == '=') had[l.substr(from, to - from)] = l;
             }
             std::fclose(f);
         }
@@ -206,8 +214,10 @@ void Viewer::saveSettings() const {
             const std::string l = text.substr(at, end - at), key = l.substr(0, l.find('='));
             at = end + 1;
             const auto set = runOnlySettings.find(key);
-            if (set == runOnlySettings.end() || set->second != l) kept += l + "\n"; // (not --set's, or changed since)
-            else if (const auto it = had.find(key); it != had.end()) kept += it->second + "\n";
+            if (set == runOnlySettings.end() || set->second != l) { // (not --set's, or changed since)
+                kept += l + "\n";
+                if (set != runOnlySettings.end()) runOnlySettings.erase(set); // (the player's own from now: changed back to --set's value, saved too)
+            } else if (const auto it = had.find(key); it != had.end()) kept += it->second + "\n";
         }
         text = kept;
     }
@@ -252,14 +262,16 @@ void Viewer::applySettings() {
     tf.lodBias = upscale.mode != cr2::Upscaler::Off ? -std::log2(upscale.ratio) : 0.0f;
     dev->setFiltering(tf);
     if (window && displayNow() != appliedDisplay) {
+        bool ok = true;
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
-        SDL_SetWindowFullscreen(window, true); // (a phone's or tablet's: the whole screen, the system's bars hidden - SDL's immersive mode)
+        ok = SDL_SetWindowFullscreen(window, true); // (a phone's or tablet's: the whole screen, the system's bars hidden - SDL's immersive mode)
 #else
-        if (displayNow() == 1) SDL_SetWindowFullscreenMode(window, SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window)));
-        else SDL_SetWindowFullscreenMode(window, nullptr);
-        SDL_SetWindowFullscreen(window, displayNow() != 0);
+        if (displayNow() == 1) ok = SDL_SetWindowFullscreenMode(window, SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window)));
+        else ok = SDL_SetWindowFullscreenMode(window, nullptr);
+        ok = SDL_SetWindowFullscreen(window, displayNow() != 0) && ok;
 #endif
-        appliedDisplay = displayNow();
+        if (ok) appliedDisplay = displayNow();
+        else SDL_Log("display: %s refused (%s) - asked again with the next change", displayNow() == 0 ? "windowed" : displayNow() == 1 ? "fullscreen" : "borderless", SDL_GetError());
     }
     if (s.hdTextures != hdTextures) hdTextures = s.hdTextures, reloadTextures();
     if (!orientationApplied || appliedLock != s.lockOrientation || appliedFlip != s.landscapeFlipped) {
@@ -283,9 +295,13 @@ void Viewer::reloadTexture(const std::string& name, cr2::Texture& t) {
         else ++hdMissing;
     }
     img.mipmaps = textureMips.count(name) ? textureMips[name] : true;
-    cr2::Texture old = t;
-    t = dev->upload(img);
-    dev->destroy(old);
+    const cr2::Texture fresh = dev->upload(img);
+    if (!fresh.id) { // (the working one kept: a failed upload would leave nothing - nor the picture back when turned off again)
+        SDL_Log("texture %s: not uploaded - the one before kept", name.c_str());
+        return;
+    }
+    dev->destroy(t);
+    t = fresh;
 }
 // Every cached texture again (HD Textures turned on or off): in place, so what holds one sees the new
 void Viewer::reloadTextures() {
@@ -787,14 +803,12 @@ void Viewer::drawShadow(const cr2::Mat34& place, const float* mvp) {
     if (!shadowTried) {
         shadowTried = true;
         std::string err;
+        const float keep = time; // (loadAnim rewinds the shared clock: loadFigure's too)
         if (!loadFigure("obj001.geom", shadowFig, &err)) SDL_Log("shadow: %s", err.c_str());
         shadowFig.absolute = true;
         const auto it = std::find(shadowFig.anims.begin(), shadowFig.anims.end(), "obj001.anim");
-        if (it != shadowFig.anims.end()) {
-            const float keep = time;
-            loadAnim(shadowFig, size_t(it - shadowFig.anims.begin()));
-            time = keep;
-        }
+        if (it != shadowFig.anims.end()) loadAnim(shadowFig, size_t(it - shadowFig.anims.begin()));
+        time = keep;
     }
     if (shadowFig.meshes.empty()) return;
     shadowFig.place = place;
@@ -1036,18 +1050,22 @@ void Viewer::pose() {
         fig.place.m[0] = c, fig.place.m[2] = s, fig.place.m[8] = -s, fig.place.m[10] = c;
         fig.place.m[3] = player[0], fig.place.m[7] = player[1], fig.place.m[11] = player[2];
         pose(mapFigure, time);
+        // (a gimmick's motion changed - loadAnim - rewinds the shared clock: kept, so the map, the other figures and the
+        // leader don't jump back with it)
+        const float shared = time;
         for (size_t k = 0; k < gimmicks.size(); ++k) { // (a box opening: fa01 once, then fn02 - FldBox::Open)
             ViewFigure& g = gimmicks[k];
-            const auto op = k < shownGimmicks.size() ? boxOpening.find(shownGimmicks[k]) : boxOpening.end();
+            // (by the figure's own gimmick: shownGimmicks has those whose figure didn't load too)
+            const auto op = k < gimmickNames.size() ? boxOpening.find(gimmickNames[k]) : boxOpening.end();
             if (op != boxOpening.end()) {
-                playMotion(g, "fa01");
+                playMotion(g, "fa01"), time = shared;
                 const float t = uiClock - op->second;
                 if (g.animLoaded && t < g.anim.duration()) {
                     pose(g, t, false);
                     continue;
                 }
                 boxOpening.erase(op);
-                playMotion(g, "fn02");
+                playMotion(g, "fn02"), time = shared;
             }
             // the script's: its event motion (SetMotion: from when it was set, once unless
             // looping), its alpha (ChangeAlpha)
@@ -1099,7 +1117,7 @@ void Viewer::pose() {
                 Fidget& fd = gimmickFidget[k];
                 if (!fd.playing && uiClock >= fd.due) {
                     if (game.flag(1930)) fd.due = INFINITY;
-                    else fd.playing = true, fd.start = uiClock, playMotion(g, "fn02");
+                    else fd.playing = true, fd.start = uiClock, playMotion(g, "fn02"), time = shared;
                 }
                 if (fd.playing) {
                     const float t = uiClock - fd.start;
@@ -1108,7 +1126,7 @@ void Viewer::pose() {
                         continue;
                     }
                     fd.playing = false, fd.due = uiClock + fidgetWait();
-                    playMotion(g, "fn01");
+                    playMotion(g, "fn01"), time = shared;
                 }
             }
             pose(g, time);
@@ -1322,7 +1340,8 @@ void Viewer::drawScene(int w, int h) {
         if (script && script->camera().scripted()) {
             const cr2::FieldScript::Camera& c = script->camera();
             float cx = c.x, cy = c.y;
-            if (c.frames > 0 && c.t < c.frames - 1) { // (the step under way; the slide stops a step short)
+            if ((c.mode == 0 || c.mode == 1) && c.frames > 0 && c.t < c.frames - 1) { // (the step under way - modes 0 and 1 only, the slide held in
+                                                                                     // the others as FldMap::Update; the slide stops a step short)
                 const float k = std::clamp(fieldClock / cr2::EventRuntime::kTick, 0.0f, 1.0f) / float(c.frames);
                 cx += (c.toX - c.fromX) * k, cy += (c.toY - c.fromY) * k;
             }

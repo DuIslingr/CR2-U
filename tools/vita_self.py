@@ -37,6 +37,8 @@ def unwrap(self_bytes):
         if compression == 2:
             raise SystemExit(f'segment {i} is compressed (not handled)')
         data = self_bytes[off:off + length]
+        if len(data) != length:  # (a cut-short file: not an ELF whose missing bytes read as zeros)
+            raise SystemExit(f'segment {i}: {len(data)} of its {length} bytes - the file is cut short')
         out[p[1]:p[1] + len(data)] = data
         segs.append((p, data))
     struct.pack_into('<H', ehdr, 16, 2)  # ET_EXEC

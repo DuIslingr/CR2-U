@@ -11,7 +11,7 @@
 #                names_from_android.tsv, decomp.c, functions.tsv, ghidra/
 #   re/vita/     eboot.elf + imports.tsv (tools/vita_self.py), names_from_android.tsv, decomp.c, ghidra/
 # Vita import names come from re/vita/nids_vita3k.tsv (NID <tab> name) when present.
-set -e
+set -eo pipefail # (a failed llvm-objdump in a pipe fails the run, not an empty table)
 [ $# -eq 3 ] || { sed -n 2,3p "$0"; exit 1; }
 R="$(cd "$(dirname "$0")/.." && pwd)"; T="$R/tools"; G="${GHIDRA:-/opt/ghidra}/support/analyzeHeadless"
 APP="$1"; APK="$2"; V="$3"

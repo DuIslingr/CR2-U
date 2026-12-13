@@ -106,8 +106,14 @@ void AudioPlayer::feedBgm() {
             bgmPos_ = m.loopStart;
             continue;
         }
+        if (!SDL_PutAudioStreamData(bgm_, buf.data(), got * ch * 2)) { // (refused: the block read again next update, not a refill loop that never fills)
+            if (!m.seek(uint32_t(bgmPos_))) { // (its decoder not made again - out of memory: no more read from it, as at the loop's end)
+                SDL_FlushAudioStream(bgm_);
+                bgmPlaying_ = false;
+            }
+            return;
+        }
         bgmPos_ += got;
-        SDL_PutAudioStreamData(bgm_, buf.data(), got * ch * 2);
     }
 }
 
@@ -150,7 +156,10 @@ void AudioPlayer::startClip(Voice& v, SoundData::Bank bank, int clip, bool loop)
         return;
     }
     SDL_SetAudioStreamGain(v.stream, volume_[v.voice ? 2 : 1]);
-    SDL_PutAudioStreamData(v.stream, v.pcm.data(), int(v.pcm.size() * 2));
+    if (!SDL_PutAudioStreamData(v.stream, v.pcm.data(), int(v.pcm.size() * 2))) { // (refused: not started, the caller told -1)
+        endVoice(v);
+        return;
+    }
     if (!loop) SDL_FlushAudioStream(v.stream);
 }
 
@@ -206,7 +215,7 @@ void AudioPlayer::update(float dt) {
     if (bgmFadeStep_ != 0) {
         bgmFade_ += bgmFadeStep_ * dt;
         if (bgmFade_ >= 1) bgmFade_ = 1, bgmFadeStep_ = 0;
-        if (bgmFade_ <= 0) {
+        if (bgmFade_ <= 0 && bgmFadeStep_ < 0) { // (a fade-out's end; a fade-in still at 0 after a zero-time update goes on)
             bgmFade_ = 0, bgmFadeStep_ = 0;
             if (bgm_) SDL_ClearAudioStream(bgm_);
             bgmPlaying_ = false;

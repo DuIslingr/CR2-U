@@ -10,7 +10,8 @@
 //                                                    function (default: the script's name) with
 //                                                    every native a stub; the stubs it reached
 //   cr2tool models <archive>                         every mesh file parses; the textures its
-//                                                    materials name are in the archive
+//                                                    materials name that are not in the archive,
+//                                                    listed (the game's own has a few: not a failure)
 //   cr2tool compare-models <archive> <archive>       the mesh files both have, decoded: the
 //                                                    largest differences in positions, uvs, normals
 //   cr2tool animations <archive>                     skeletons: base pose * inverse bind = identity
@@ -43,8 +44,11 @@
 //                                                    GLSL has, and where the key decoder (gfx/
 //                                                    material.cpp) disagrees with it, per bit
 #include <algorithm>
+#include <chrono>
+#include <random>
 #include <filesystem>
 #include <memory>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -265,6 +269,10 @@ int traceEvent(const char* path, const char* script, const char* function, int m
     });
     bool ok = vm.call(fn);
     while (ok && vm.waiting() && frame < maxFrames) {
+        if (wait > maxFrames - frame) { // (due past the limit: still running, not resumed early)
+            frame = maxFrames;
+            break;
+        }
         frame += wait;
         wait = 0;
         ok = vm.resume();
@@ -287,7 +295,7 @@ int playEvent(const cr2::MvglArchive& a, const std::string& event, bool quiet, s
         if (!quiet) std::printf("%s: %s\n", event.c_str(), rt.error().c_str());
         return 1;
     }
-    int lastMessage = -1, lastColour = -1, lastVisible = -1;
+    int lastMessage = -1, lastColour = -1, lastVisible = -1, lastSet = -1;
     float lastTarget = -1;
     bool ok = true;
     const int maxFrames = 20 * 60 * 20;
@@ -296,9 +304,10 @@ int playEvent(const cr2::MvglArchive& a, const std::string& event, bool quiet, s
         if (quiet) continue;
         const double t = rt.frame() * cr2::EventRuntime::kTick;
         const int msg = rt.messageShown() ? 1 : 0;
-        if (msg != lastMessage && msg)
+        // (also a message set over a shown one: no hidden tick between them)
+        if (msg && (msg != lastMessage || rt.messagesSet() != lastSet))
             std::printf("%6d %6.2f s  message: %zu pages, speaker %d\n", rt.frame(), t, rt.message().pages.size(), rt.message().speaker);
-        lastMessage = msg;
+        lastMessage = msg, lastSet = rt.messagesSet();
         if (rt.fade().colour != lastColour || rt.fade().target != lastTarget)
             std::printf("%6d %6.2f s  fade: colour %d to %.2f\n", rt.frame(), t, rt.fade().colour, rt.fade().target);
         lastColour = rt.fade().colour, lastTarget = rt.fade().target;
@@ -369,15 +378,14 @@ bool writeTga(const std::string& path, const cr2::Image& img) {
     h[12] = uint8_t(img.width), h[13] = uint8_t(img.width >> 8), h[14] = uint8_t(img.height), h[15] = uint8_t(img.height >> 8);
     h[16] = 32;
     h[17] = uint8_t(8 | (img.bottomUp ? 0 : 0x20)); // 8 alpha bits; origin top-left unless stored bottom-up
-    std::fwrite(h, 1, sizeof h, f);
+    bool ok = std::fwrite(h, 1, sizeof h, f) == sizeof h;
     std::vector<uint8_t> row(size_t(img.width) * 4);
-    for (int y = 0; y < img.height; ++y) {
+    for (int y = 0; ok && y < img.height; ++y) {
         const uint8_t* s = &img.rgba[size_t(y) * img.width * 4];
         for (int x = 0; x < img.width; ++x) row[x * 4] = s[x * 4 + 2], row[x * 4 + 1] = s[x * 4 + 1], row[x * 4 + 2] = s[x * 4], row[x * 4 + 3] = s[x * 4 + 3];
-        std::fwrite(row.data(), 1, row.size(), f);
+        ok = std::fwrite(row.data(), 1, row.size(), f) == row.size();
     }
-    std::fclose(f);
-    return true;
+    return (std::fclose(f) == 0) && ok; // (a buffered write's failure shows at the close)
 }
 
 int images(const char* path, const char* pattern, const char* outDir) {
@@ -401,12 +409,14 @@ int images(const char* path, const char* pattern, const char* outDir) {
         if (outDir) {
             std::string n = e.name.substr(e.name.rfind('\\') + 1);
             n = n.substr(0, n.size() - 4);
-            written += writeTga(std::string(outDir) + "/" + n + ".tga", img);
+            const std::string out = std::string(outDir) + "/" + n + ".tga";
+            if (writeTga(out, img)) ++written;
+            else std::printf("not written: %s\n", out.c_str());
         }
     }
     std::printf("%zu textures decode, %zu bad%s\n", ok, bad, outDir ? (", " + std::to_string(written) + " written").c_str() : "");
     for (const auto& [k, n] : formats) std::printf("  %-32s %d\n", k.c_str(), n);
-    return bad ? 1 : 0;
+    return bad || (outDir && written != ok) ? 1 : 0;
 }
 
 int models(const char* path) {
@@ -821,7 +831,7 @@ int walk(const char* path, const char* binary, const char* only) {
     if (!openArchive(a, path)) return 1;
     std::vector<cr2::MapInfo> table;
     if (!readTable(path, binary, table)) return 1;
-    size_t maps = 0, settled = 0, points = 0, runs = 0, offFloor = 0, tunnels = 0, stuck = 0, skipped = 0;
+    size_t maps = 0, settled = 0, points = 0, runs = 0, offFloor = 0, tunnels = 0, stuck = 0, skipped = 0, unsettled = 0;
     for (const cr2::MapInfo& info : table) {
         if (only && info.name != only) continue;
         cr2::FieldMap field;
@@ -867,6 +877,7 @@ int walk(const char* path, const char* binary, const char* only) {
             ++points;
             if (!(c.onGround() && floorBelow(rest))) {
                 allSettled = false;
+                ++unsettled; // (its eight runs not made: a failure too, else a map none of whose points settle passes)
                 std::printf("  %s: not on a floor after dropping at %s (%.3f %.3f %.3f -> %.3f %.3f %.3f)\n", info.name.c_str(),
                             from.c_str(), at[0], at[1], at[2], rest[0], rest[1], rest[2]);
                 continue;
@@ -915,7 +926,8 @@ int walk(const char* path, const char* binary, const char* only) {
     std::printf("%zu maps walked (%zu without collision or defaultPos), from %zu points: %zu maps settled on a floor at all; "
                 "%zu runs, %zu left the floor, %zu went through a wall, %zu didn't move (against a wall at once)\n",
                 maps, skipped, points, settled, runs, offFloor, tunnels, stuck);
-    return offFloor || tunnels ? 1 : 0;
+    if (unsettled) std::printf("%zu points not on a floor after the drop\n", unsettled);
+    return offFloor || tunnels || unsettled ? 1 : 0;
 }
 
 int compareModels(const char* pa, const char* pb) {
@@ -1302,16 +1314,24 @@ int storyLosses(const char* path) {
         if (!data.coupling(id)) continue;
         bool own = false;
         const int plain = run(id, 0, own);
-        if (plain < 0 || !own) continue;
+        // (a known story loss checked whatever the run gave: one no longer ended by its script is the regression)
+        const bool known = cr2::BattleRules::storyLoss(id);
+        if (plain < 0 || !own) {
+            if (known) ++stalled, std::printf("story loss %d: no set-up or no script of its own\n", id);
+            continue;
+        }
         ++owns;
-        if (plain != 3) continue; // (its script didn't end it: an ordinary battle, or one the party won)
+        if (plain != 3) { // (its script didn't end it: an ordinary battle, or one the party won)
+            if (known) ++stalled, std::printf("story loss %d: no longer ended by its script on the party's loss\n", id);
+            continue;
+        }
         ++losses;
         const int hpOnly = run(id, 1, own), cheat = run(id, 2, own);
         static const char* const kHow[4] = {"stalls", "won", "lost", "script"};
         const int strong = run(id, 0, own, true);
         list += " " + std::to_string(id) + "(Infinite HP: " + kHow[std::clamp(hpOnly, 0, 3)] + ", with One-Hit Kills: " + kHow[std::clamp(cheat, 0, 3)] +
                 ", level 200: " + kHow[std::clamp(strong, 0, 3)] + ")";
-        if (!cr2::BattleRules::storyLoss(id)) ++stalled, std::printf("story loss %d: not in BattleRules::storyLoss\n", id);
+        if (!known) ++stalled, std::printf("story loss %d: not in BattleRules::storyLoss\n", id);
         if (hpOnly == 0 || cheat == 0) ++stalled, std::printf("story loss %d: never ends with the cheats on\n", id);
         if (id == 221 && cheat != 3) ++stalled, std::printf("story loss 221: the opening's Neron not ended by its script with the cheats on\n");
     }
@@ -1330,6 +1350,7 @@ int cheats(const char* path) {
     const int party[2] = {1, 2};
     int fights = 0, won = 0, problems = 0, scaled = 0, firsts = 0, walls = 0;
     bool landed = false; // (a party blow not blocked, this fight: none - every one blocked - a story battle's wall, its script ending it)
+    bool blocked = false; // (a party blow blocked, this fight: a wall needs one - blows that all missed are not a wall)
     auto problem = [&](int id, const std::string& what) {
         if (++problems <= 20) std::printf("cheats: coupling %d: %s\n", id, what.c_str());
     };
@@ -1340,7 +1361,7 @@ int cheats(const char* path) {
         r.cheats.exp = exp, r.cheats.sp = sp;
         std::string e;
         if (!r.start(id, party, 9, &e)) return -1;
-        landed = false;
+        landed = blocked = false;
         const cr2::BattleData::Coupling* cp = data.coupling(id);
         if (check && !(cp && cp->flag)) {
             if (r.advantage() != 1) problem(id, "not the party first");
@@ -1363,6 +1384,7 @@ int cheats(const char* path) {
             const std::vector<cr2::BattleRules::Event> ev = r.playTurn(false, orders);
             for (const auto& x : ev)
                 if (x.actor >= 0 && x.actor < 2 && x.hit && !x.blocked) landed = true;
+                else if (x.actor >= 0 && x.actor < 2 && x.blocked) blocked = true;
             if (check && r.turn() == 50 && !r.outcome()) // (undecided: what the last turn did)
                 for (const auto& x : ev)
                     std::printf("cheats: coupling %d, turn 50: %d -> %d (%s) cmd %d %s%s%s, its HP %d of %d%s\n", id, x.actor, x.target,
@@ -1390,7 +1412,7 @@ int cheats(const char* path) {
         if (out < 0) continue; // (no set-up)
         ++fights;
         if (out == 1) ++won;
-        else if (!landed) ++walls, std::printf("cheats: coupling %d: every party blow blocked (a story battle: its script ends it)\n", id);
+        else if (!landed && blocked) ++walls, std::printf("cheats: coupling %d: every party blow blocked (a story battle: its script ends it)\n", id);
         else problem(id, out == 2 ? "lost" : "undecided after 50 turns");
         run(id, 5, 5, false, e5, s5);
         if (e1 * 5 < 9999999 && s1 * 5 < 9999999) {
@@ -1424,6 +1446,21 @@ int glass(int seeds) {
         }
         std::sort(pts.begin(), pts.end());
         pts.erase(std::unique(pts.begin(), pts.end()), pts.end());
+        if (pts.size() < 3) { // (no hull to build: the chain below would index an empty list)
+            ++bad;
+            std::printf("seed %d: %zu points, %zu shards\n", seed, pts.size(), g.shards.size());
+            continue;
+        }
+        // none over another, apart from the area: an edge is two triangles' at most (a shard laid over
+        // another of the same area keeps the sum and the circles, not the edges)
+        std::map<std::pair<std::pair<double, double>, std::pair<double, double>>, int> edges;
+        int overlaps = 0;
+        for (const cr2::GlassShard& s : g.shards)
+            for (int c = 0; c < 3; ++c) {
+                std::pair<double, double> p{s.x[c], s.y[c]}, q{s.x[(c + 1) % 3], s.y[(c + 1) % 3]};
+                if (q < p) std::swap(p, q);
+                if (++edges[{p, q}] == 3) ++overlaps;
+            }
         std::vector<std::pair<double, double>> hull(pts.size() * 2); // (Andrew's monotone chain)
         size_t k = 0;
         auto cross = [](auto& o, auto& a, auto& b) { return (a.first - o.first) * (b.second - o.second) - (a.second - o.second) * (b.first - o.first); };
@@ -1461,10 +1498,10 @@ int glass(int seeds) {
                     ++shown;
                     break;
                 }
-        if (!tiled || empty || pts.size() != size_t(cr2::GlassFragments::kPoints + 4)) {
+        if (!tiled || empty || overlaps || pts.size() != size_t(cr2::GlassFragments::kPoints + 4)) {
             ++bad;
-            std::printf("seed %d: %zu points, %zu shards, area %.1f of the hull's %.1f, %d with a point in their circle\n", seed,
-                        pts.size(), g.shards.size(), area, hullArea, empty);
+            std::printf("seed %d: %zu points, %zu shards, area %.1f of the hull's %.1f, %d with a point in their circle, %d edges of three shards\n", seed,
+                        pts.size(), g.shards.size(), area, hullArea, empty, overlaps);
         }
         cover += area / (1024.0 * 640.0), tiles += area / hullArea, left += shown, shards += g.shards.size();
     }
@@ -1502,7 +1539,9 @@ int saveImport(const char* game, const char* system) {
     char pos[96];
     std::snprintf(pos, sizeof pos, "%.6f %.6f %.6f %.6f", place.position[0], place.position[1], place.position[2], place.heading);
     extra["map"] = place.map, extra["place"] = pos, extra["playtime"] = std::to_string(place.playFrames);
-    std::fputs(g.save(extra).c_str(), stdout);
+    // (a full disk behind a redirect: the save cut short, not a success)
+    if (std::fputs(g.save(extra).c_str(), stdout) == EOF || std::fflush(stdout) != 0)
+        return std::fprintf(stderr, "the save could not be written out\n"), 1;
     return 0;
 }
 int saveExport(const char* path, const char* save, const char* out) {
@@ -1527,9 +1566,25 @@ int saveExport(const char* path, const char* save, const char* out) {
         hp = st.maxHp, mp = st.maxMp;
         for (int k = 0; k < 5; ++k) param[k] = st.param[k];
     });
-    std::FILE* f = std::fopen(out, "wb");
-    if (!f || std::fwrite(bytes.data(), 1, bytes.size(), f) != bytes.size()) return std::fprintf(stderr, "%s: can't write\n", out), 1;
-    std::fclose(f);
+    // (written beside it, then renamed over it: a save already there kept until the new one is complete
+    // - its write and its close both checked; cr2tool goes without SDL, so not crstorage::replaceFile. The
+    // stage made new ("x": a file of its name - the save read in, another's - neither emptied nor removed,
+    // another name tried), and only one this run made removed)
+    std::string stage;
+    std::FILE* f = nullptr;
+    for (int k = 0; k < 64 && !f; ++k) {
+        stage = std::string(out) + ".cr2tool-new" + (k ? std::to_string(k) : std::string());
+        if (!(f = std::fopen(stage.c_str(), "wbx")) && errno != EEXIST) break;
+    }
+    if (!f) return std::fprintf(stderr, "%s: can't write\n", out), 1;
+    bool written = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    if (std::fclose(f) != 0) written = false;
+    std::error_code ec;
+    if (written) std::filesystem::rename(stage, out, ec);
+    if (!written || ec) {
+        std::filesystem::remove(stage, ec);
+        return std::fprintf(stderr, "%s: can't write\n", out), 1;
+    }
     std::printf("%s: %zu bytes (map %s)\n", out, bytes.size(), place.map.c_str());
     return 0;
 }
@@ -1593,8 +1648,15 @@ int gltfcheck(const char* path, const char* which, const char* glb) {
                 if (a.read(e.name, d) && an->parse(d) && an->joints() == int(sk.basePose.size())) fe.anims.emplace_back(e.name, an.get()), anims.push_back(std::move(an));
             }
         fe.absolute = !(base.size() > 1 && (base[0] == 'c' || base[0] == 'm' || base[0] == 'v') && std::isdigit(static_cast<unsigned char>(base[1])));
-        std::string file = glb ? glb : (std::filesystem::temp_directory_path() / ("cr2tool_gltfcheck_" + base + ".glb")).string();
-        if (!glb && !cr2::exportFigureGlb(fe, file, &err)) { std::printf("%s: export: %s\n", base.c_str(), err.c_str()); ++bad; continue; }
+        // (this run's own file: two runs on one figure never share it - nor remove each other's)
+        static const std::string run = std::to_string(std::random_device{}()) + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        std::string file = glb ? glb : (std::filesystem::temp_directory_path() / ("cr2tool_gltfcheck_" + run + "_" + base + ".glb")).string();
+        if (!glb && !cr2::exportFigureGlb(fe, file, &err)) {
+            std::remove(file.c_str());
+            std::printf("%s: export: %s\n", base.c_str(), err.c_str());
+            ++bad;
+            continue;
+        }
         cr2::Geom r = g;
         std::vector<std::pair<std::string, cr2::Image>> pics;
         cr2::GltfStats st;
@@ -1684,16 +1746,18 @@ int gltfcheck(const char* path, const char* which, const char* glb) {
                 restWorst = std::max(restWorst, std::sqrt(dd));
             }
         }
+        // (each candidate scored alike - squared distance, its uvs' a little, another joint's a small penalty -
+        // whatever their order; the base pose's error the matched positions' distance alone, uvs aside)
         for (size_t i = 0; i < nb && !known; ++i) {
-            double best = 1e30;
+            double best = 1e30, bestPos = 0;
             for (size_t j = 0; j < na; ++j) {
                 double dd = 0;
                 for (int c = 0; c < 3; ++c) dd += double(b0[i * 3 + size_t(c)] - a0[j * 3 + size_t(c)]) * (b0[i * 3 + size_t(c)] - a0[j * 3 + size_t(c)]);
-                dd += 1e-3 * (double(ub[i * 2] - ua[j * 2]) * (ub[i * 2] - ua[j * 2]) + double(ub[i * 2 + 1] - ua[j * 2 + 1]) * (ub[i * 2 + 1] - ua[j * 2 + 1]));
-                if (dd < best && ja[j] != jb[i]) dd = std::sqrt(dd) + 1e-6; // (another joint's: second choice)
-                if (dd < best) best = dd, match[i] = j;
+                double score = dd + 1e-3 * (double(ub[i * 2] - ua[j * 2]) * (ub[i * 2] - ua[j * 2]) + double(ub[i * 2 + 1] - ua[j * 2 + 1]) * (ub[i * 2 + 1] - ua[j * 2 + 1]));
+                if (ja[j] != jb[i]) score += 1e-6; // (another joint's: second choice)
+                if (score < best) best = score, bestPos = dd, match[i] = j;
             }
-            restWorst = std::max(restWorst, std::sqrt(best));
+            restWorst = std::max(restWorst, std::sqrt(bestPos));
         }
         double worst = 0;
         std::string at = "base pose";
@@ -1719,7 +1783,10 @@ int gltfcheck(const char* path, const char* which, const char* glb) {
                         100 * worst / size, at.c_str(), fine ? "" : "  MISMATCH");
     }
     std::printf("%d figures checked, %d with a mismatch, %d without meshes\n", checked, bad, skipped);
-    return bad ? 2 : 0;
+    if (bad) return 2;
+    if (std::strcmp(which, "all") && !checked) // (the one asked for not checked: no such figure, or its mesh unreadable or without triangles)
+        return std::fprintf(stderr, "%s: not checked (%s)\n", which, figures.empty() ? "no such figure" : "its mesh unreadable or without triangles"), 1;
+    return 0;
 }
 
 int main(int argc, char** argv) {

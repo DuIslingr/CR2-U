@@ -37,7 +37,7 @@ class Text:
 
     def raw(self, n, lang=1):
         """message n (from 1) in a language, as bytes"""
-        if not 1 <= n <= self.count:
+        if not 1 <= n <= self.count or not 0 <= lang <= 7:  # (8 languages a record: past them, the next record's)
             return None
         off = struct.unpack_from('<I', self.d, self.records_at + 0x20 * (n - 1) + 4 * lang)[0]
         p = self.strings_at + off
@@ -62,7 +62,7 @@ def pages(text):
                 page, line, centred, colour = [], '', False, 0
             elif c == 'c':
                 centred = True
-            elif c == '#' and i < len(text) and text[i].isdigit():
+            elif c == '#' and i < len(text) and text[i] in '0123456789':  # (ASCII: isdigit() takes a superscript too)
                 colour = int(text[i])
                 i += 1
             elif c == 'd':
@@ -96,39 +96,51 @@ def main(argv):
     a = mvgl.Mvgl(argv[2])
     files = {n: f for n, *f in a.files()}
     if argv[1] == 'check':
-        n = msgs = bad = voiced = 0
+        n = msgs = bad = voiced = broken = 0
         cmds = Counter()
         speakers = Counter()
         for name, f in files.items():
             if not name.startswith('message\\'):
                 continue
-            t = Text(a.decoded(*f))
-            n += 1
-            voiced += bool(t.voices)
-            for k in range(1, t.count + 1):
-                for lang in range(8):
-                    b = t.raw(k, lang)
-                    try:
-                        s = b.decode('utf-8')
-                    except UnicodeDecodeError:
-                        bad += 1
-                        continue
-                    msgs += 1
-                    for m in re.findall(r'\\(.)', s):
-                        cmds[m if not m.isdigit() else 'digit'] += 1
-                    if lang == 1:
-                        _, sp = pages(s)
-                        speakers[sp] += 1
+            # (a file whose layout is broken - a string without its NUL, a record past the end - is named
+            # and the scan goes on; kept apart from the UTF-8 count, which has the game's own odd offsets)
+            try:
+                t = Text(a.decoded(*f))
+                n += 1
+                voiced += bool(t.voices)
+                for k in range(1, t.count + 1):
+                    for lang in range(8):
+                        b = t.raw(k, lang)
+                        try:
+                            s = b.decode('utf-8')
+                        except UnicodeDecodeError:
+                            bad += 1
+                            continue
+                        msgs += 1
+                        for m in re.findall(r'\\(.)', s):
+                            cmds[m if not m.isdigit() else 'digit'] += 1
+                        if lang == 1:
+                            _, sp = pages(s)
+                            speakers[sp] += 1
+            except (ValueError, struct.error) as e:
+                broken += 1
+                print(f'{name}: {e}')
         print(f'{n} files ({voiced} with voice ids), {msgs} strings UTF-8, {bad} not; commands: '
               + ', '.join(f'\\{k} {v}' for k, v in cmds.most_common()))
         print('speaker tags (English):', ', '.join(f'{k} {v}' for k, v in speakers.most_common(8)), '...')
-        return 0
+        if broken:
+            print(f'{broken} files with a broken layout')
+        return 1 if broken else 0
     if argv[1] == 'show':
         name = argv[3] if argv[3].startswith('message\\') else 'message\\' + argv[3]
         name = name if name.endswith('.dat') else name + '.dat'
         t = Text(a.decoded(*files[name]))
         lang = int(argv[5]) if len(argv) > 5 else 1
-        pg, sp = pages(t.raw(int(argv[4]), lang).decode('utf-8', 'replace'))
+        raw = t.raw(int(argv[4]), lang)
+        if raw is None:
+            print(f'no message {argv[4]} in language {lang} (messages 1..{t.count}, languages 0..7)')
+            return 1
+        pg, sp = pages(raw.decode('utf-8', 'replace'))
         print(f'speaker {sp}, voice {t.voices[int(argv[4]) - 1] if t.voices else None}')
         for i, p in enumerate(pg):
             print(f'-- page {i + 1}')

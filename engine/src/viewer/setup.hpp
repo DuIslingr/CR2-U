@@ -84,13 +84,14 @@ bool setupScripted();
 // a dump's .zip / .rar / .7z / .vpk) and runSetup's button for it answered, into `folder` (`fallback` as
 // runSetup's). Its progress as `progress <0-1> <text>` lines on stdout; a copy that isn't the game:
 // `wrong-input game <why>`. Already set up - `haveCopy` and <folder>/cr2-setup.done, written once the copy
-// is in place - or a copy there with none given: done at once. One run at a time (<folder>/cr2-prepare.lock,
+// is in place - or a copy there with none given: done at once (`haveCopy` given the game folder the run sets up -
+// <folder>, or <fallback> where that can't be written). One run at a time (<folder>/cr2-prepare.lock,
 // held while it runs); what one cut short left half made is removed first. Returns the exit code: 0 set up
 // (or already), 1 setup failed (the folder can't be written, another run holds the lock), 2 bad arguments (no copy
 // given and none there, the path missing, or a pick that isn't a copy - `wrong-input game`); a cancelled run (SIGINT,
 // SIGTERM) ends with 3, its leftovers removed at the next run
 int runPrepare(const SetupGame& game, const std::string& copy, const std::string& folder, const std::string& fallback,
-               const std::function<bool()>& haveCopy);
+               const std::function<bool(const std::string& root)>& haveCopy);
 
 // A progress window for a long step outside the setup (an Android bundle - .xapk, .apks - unpacked on
 // the first start): called with the item in course and 0 .. 1 of the whole, it opens at the first call
@@ -99,9 +100,10 @@ int runPrepare(const SetupGame& game, const std::string& copy, const std::string
 std::function<void(const std::string&, double)> progressWindow(const SetupGame& game, const std::string& what);
 
 // An .ipa's Payload/<name>.app unpacked into `folder` (<folder>/<name>.app/); its path in `app`.
-// `progress` (0 .. 1) as it goes
+// `progress` (0 .. 1) as it goes. `usable` (the game's iosOk): asked of the unpacked app before it
+// replaces an earlier one of the same name - false: nothing replaced, `error` empty
 bool unpackIpa(const std::string& ipa, const std::string& folder, std::string& app, std::string* error,
-               const std::function<void(double)>& progress = {});
+               const std::function<void(double)>& progress = {}, const std::function<bool(const std::string&)>& usable = {});
 
 // The game's folder from a Vita3K folder (its own, or the pref path its config.yml names: ux0/app/<id>),
 // ux0, the app folder, the game's folder itself or the trilogy's; "" none

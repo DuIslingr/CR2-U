@@ -147,8 +147,8 @@ void EventRuntime::bindNatives(ScriptVM& vm) {
     });
     vm.setNative("VistaEvent", "DirectionalLightColorDirectStart", [this, vec](NativeCall& c) {
         EventScene::LightColour& l = scene_.directional();
-        vec(c, 1, l.now, 3);
-        l.now[3] = c.number(0), l.direct = true;
+        vec(c, 1, l.held, 3);
+        l.held[3] = c.number(0), l.direct = true;
     });
     vm.setNative("VistaEvent", "DirectionalLightColorDirectStop", [this](NativeCall&) { scene_.directional().direct = false; });
     vm.setNative("VistaEvent", "HemisphereLightColorAnimStart", [this, vec](NativeCall& c) {
@@ -159,7 +159,7 @@ void EventRuntime::bindNatives(ScriptVM& vm) {
     });
     vm.setNative("VistaEvent", "HemisphereLightColorDirectStart", [this, vec](NativeCall& c) {
         EventScene::LightColour& l = scene_.hemisphere();
-        vec(c, 0, l.now, 3), vec(c, 1, l.ground, 3);
+        vec(c, 0, l.held, 3), vec(c, 1, l.heldGround, 3);
         l.direct = true;
     });
     vm.setNative("VistaEvent", "HemisphereLightColorDirectStop", [this](NativeCall&) { scene_.hemisphere().direct = false; });
@@ -257,7 +257,7 @@ void EventRuntime::bindNatives(ScriptVM& vm) {
         const auto own = windowText_.find(messageWindow_);
         const TextData& td = own != windowText_.end() ? own->second : text_;
         parsed_ = parseMessage(td.message(message_, language), linesOf(messageWindow_));
-        page_ = 0, pageTime_ = 0, revealed_ = 0, stop_ = 0, stopTime_ = 0, ended_ = false;
+        page_ = 0, pageTime_ = 0, revealed_ = 0, stop_ = 0, stopTime_ = 0, ended_ = false, endHold_ = 0; // (a new message: the last one's end no longer pending)
         // (its voice - the text's trailer: EvtWindow::ShowMessage's PlayVoice, the last one stopped -
         // unless IsSkip, the window's fast-forward or the skip button held: then none)
         const bool skipping = (fastForward && fastForwardShown()) || skipHeld(); // (\m turns the window's off, not EvtSkip's)
@@ -273,7 +273,7 @@ void EventRuntime::bindNatives(ScriptVM& vm) {
     vm.setNative("EvtWindow", "SetMessageText", [this](NativeCall& c) {
         messageWindow_ = c.integer(0, Vista), message_ = 0x7fff;
         parsed_ = parseMessage(c.string(1), linesOf(messageWindow_));
-        page_ = 0, pageTime_ = 0, revealed_ = 0, stop_ = 0, stopTime_ = 0, ended_ = false;
+        page_ = 0, pageTime_ = 0, revealed_ = 0, stop_ = 0, stopTime_ = 0, ended_ = false, endHold_ = 0;
         pageStarted();
         if (parsed_.pages.empty()) message_ = 0;
         else ++messagesSet_;
@@ -296,7 +296,7 @@ void EventRuntime::bindNatives(ScriptVM& vm) {
         if (const size_t p = t.find("%s"); p != std::string::npos) t.replace(p, 2, itemNames_.message(id, language));
         messageWindow_ = w, message_ = 0x75, itemShown_ = id;
         parsed_ = parseMessage(t, linesOf(w));
-        page_ = 0, pageTime_ = 0, revealed_ = 0, stop_ = 0, stopTime_ = 0, ended_ = false;
+        page_ = 0, pageTime_ = 0, revealed_ = 0, stop_ = 0, stopTime_ = 0, ended_ = false, endHold_ = 0;
         pageStarted();
         if (parsed_.pages.empty()) message_ = 0;
         else ++messagesSet_;

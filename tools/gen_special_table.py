@@ -42,8 +42,10 @@ def file_offset(lib, vaddr):
 
 
 def symbols(lib_path, objdump):
-    nm = objdump.replace('objdump', 'nm')
-    out = subprocess.run([nm, '-D', '-S', '--defined-only', lib_path], capture_output=True, text=True).stdout
+    # (llvm-nm beside the llvm-objdump given: its name alone changed, not a folder's, a version suffix kept)
+    head, tail = os.path.split(objdump)
+    nm = os.path.join(head, tail.replace('objdump', 'nm'))
+    out = subprocess.run([nm, '-D', '-S', '--defined-only', lib_path], capture_output=True, text=True, check=True).stdout
     syms = {}
     for line in out.splitlines():
         p = line.split()
@@ -54,7 +56,7 @@ def symbols(lib_path, objdump):
 
 def listing(lib_path, objdump, start, size):
     out = subprocess.run([objdump, '-d', '--no-show-raw-insn', '--triple=armv7', '--start-address=%d' % start,
-                          '--stop-address=%d' % (start + size), lib_path], capture_output=True, text=True).stdout
+                          '--stop-address=%d' % (start + size), lib_path], capture_output=True, text=True, check=True).stdout
     ins = {}
     order = []
     for line in out.splitlines():
@@ -266,7 +268,11 @@ def run(lib, ins, entry, case):
 
 
 def fl(x):
-    t = '%.7g' % x
+    # (the fewest digits from 7 that give the same binary32 back: 7 alone can't tell some floats apart)
+    for p in (7, 8, 9):
+        t = '%.*g' % (p, x)
+        if struct.unpack('<f', struct.pack('<f', float(t)))[0] == struct.unpack('<f', struct.pack('<f', x))[0]:
+            break
     return t + ('f' if ('.' in t or 'e' in t) else '.0f')
 
 

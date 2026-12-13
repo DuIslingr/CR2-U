@@ -605,6 +605,7 @@ struct Viewer {
     void drawResidents(const float* mvp);
     std::vector<std::string> shownGimmicks;
     std::vector<std::string> gimmickIds; // (the figures' gimmicks: the script's names for them)
+    std::vector<std::string> gimmickNames; // (and their joints' names - shownGimmicks' less those whose figure didn't load)
     std::vector<int> gimmickSerial;      // (the event motion each has loaded: its SetMotion's count)
     struct Facing {
         int serial = 0;
@@ -816,7 +817,7 @@ struct Viewer {
     std::vector<std::string> ownCjkFonts; // (font/'s fonts with Japanese / Chinese / Korean: the fallbacks, first)
     int deviceLanguage();
     void setVersionUpFlags();
-    void writeSystem();
+    bool writeSystem();
     void resetForNewSession();
     void newGame();
     bool startBattle(int id, const int party[2], int area = 0);
@@ -1665,8 +1666,9 @@ struct Viewer {
     // one settings.ini line (key=value) onto the settings: false where it isn't one (loadSettings's, --set's)
     bool applySettingLine(const std::string& line, bool* kindSeen = nullptr);
     // --set's keys and their lines as the run began (noteRunOnlySettings): while a setting is still that, settings.ini
-    // keeps its own line for it when it's written - changed in Options, the new one is saved
-    std::map<std::string, std::string> runOnlySettings;
+    // keeps its own line for it when it's written - changed in Options, the new one is saved, and the key is the
+    // player's from then (saveSettings drops it: changed back to --set's value, that is saved too)
+    mutable std::map<std::string, std::string> runOnlySettings;
     void noteRunOnlySettings();
     std::string settingsLines() const;
     // SDL's pref path (DuIslingr/CR2-U); `make` false: where it is, without making it ("" unknown)
@@ -1674,6 +1676,9 @@ struct Viewer {
     // user/ beside the program ("" none: a macOS .app in /Applications)
     static std::string portableFolder();
     static std::string savePath(const char* file = "save1.txt");
+    // a save file (save1.txt, cont.txt, system.txt) there that can't be read kept as <name>-unreadable-<time>.txt
+    // before it's written over - false where it can't be (then nothing writes over it)
+    static bool keepUnreadable(const char* file);
     // the scripts' saves (Cr3Save, FieldScript::onSave): the game's as the field's Save does, the
     // continue data (each area's entry - cont.txt, which --continue takes first), that emptied -
     // only as a game is played (--play / --continue, not a capture's)

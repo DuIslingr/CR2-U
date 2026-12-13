@@ -13,10 +13,16 @@ bool fail(std::string* error, const char* what) {
     return false;
 }
 
-uint16_t rd16(const std::vector<uint8_t>& d, size_t at) { uint16_t v = 0; if (at + 2 <= d.size()) std::memcpy(&v, &d[at], 2); return v; }
-int32_t rd32(const std::vector<uint8_t>& d, size_t at) { int32_t v = 0; if (at + 4 <= d.size()) std::memcpy(&v, &d[at], 4); return v; }
-// a self-relative offset (0: none)
-size_t relative(const std::vector<uint8_t>& d, size_t at) { const int32_t o = rd32(d, at); return o ? size_t(int64_t(at) + o) : 0; }
+// (bounds by subtraction: an offset near the top of size_t doesn't wrap past the check)
+uint16_t rd16(const std::vector<uint8_t>& d, size_t at) { uint16_t v = 0; if (at <= d.size() && d.size() - at >= 2) std::memcpy(&v, &d[at], 2); return v; }
+int32_t rd32(const std::vector<uint8_t>& d, size_t at) { int32_t v = 0; if (at <= d.size() && d.size() - at >= 4) std::memcpy(&v, &d[at], 4); return v; }
+// a self-relative offset (0: none - and so is one pointing outside the file, which the callers'
+// `offset + n > size` checks would otherwise see wrapped round to a small number)
+size_t relative(const std::vector<uint8_t>& d, size_t at) {
+    const int32_t o = rd32(d, at);
+    const int64_t to = int64_t(at) + o;
+    return o && to >= 0 && uint64_t(to) <= d.size() ? size_t(to) : 0;
+}
 
 // 6 bytes: the smallest three of a unit quaternion, 15 bits each, the dropped one's index in the low 2
 void quat48(const uint8_t* b, float* q) {
@@ -145,12 +151,15 @@ std::vector<std::string> parseJointNames(const std::vector<uint8_t>& d) {
     std::vector<std::string> out;
     if (d.size() < 8) return out;
     const uint32_t joints = uint32_t(rd32(d, 0)), materials = uint32_t(rd32(d, 4));
-    const size_t count = size_t(joints) + materials;
-    if (8 + 4 * count > d.size()) return out;
+    const uint64_t count = uint64_t(joints) + materials;
+    if (count > (d.size() - 8) / 4) return out;
     for (size_t k = 0; k < joints; ++k) {
         const size_t from = size_t(uint32_t(rd32(d, 8 + 4 * k)));
         const size_t to = k + 1 < count ? size_t(uint32_t(rd32(d, 8 + 4 * (k + 1)))) : d.size();
-        if (from <= to && to <= d.size()) out.emplace_back(reinterpret_cast<const char*>(&d[from]), to - from);
+        // (one name per slot, a bad range an empty one: the names are found by their index; d.data(), as
+        // &d[from] is out of range for an empty last name)
+        if (from <= to && to <= d.size()) out.emplace_back(reinterpret_cast<const char*>(d.data()) + from, to - from);
+        else out.emplace_back();
     }
     return out;
 }
@@ -159,12 +168,15 @@ std::vector<std::string> parseMaterialNames(const std::vector<uint8_t>& d) {
     std::vector<std::string> out;
     if (d.size() < 8) return out;
     const uint32_t joints = uint32_t(rd32(d, 0)), materials = uint32_t(rd32(d, 4));
-    const size_t count = size_t(joints) + materials;
-    if (8 + 4 * count > d.size()) return out;
+    const uint64_t count = uint64_t(joints) + materials;
+    if (count > (d.size() - 8) / 4) return out;
     for (size_t k = joints; k < count; ++k) {
         const size_t from = size_t(uint32_t(rd32(d, 8 + 4 * k)));
         const size_t to = k + 1 < count ? size_t(uint32_t(rd32(d, 8 + 4 * (k + 1)))) : d.size();
-        if (from <= to && to <= d.size()) out.emplace_back(reinterpret_cast<const char*>(&d[from]), to - from);
+        // (one name per slot, a bad range an empty one: the names are found by their index; d.data(), as
+        // &d[from] is out of range for an empty last name)
+        if (from <= to && to <= d.size()) out.emplace_back(reinterpret_cast<const char*>(d.data()) + from, to - from);
+        else out.emplace_back();
     }
     return out;
 }
@@ -190,25 +202,33 @@ bool Animation::parse(const std::vector<uint8_t>& d, std::string* error) {
         counts_[k] = rd16(d, 0x16 + 2 * size_t(k));
         if (at + size_t(counts_[k]) * 2 > d.size()) return fail(error, "animation tables outside the file");
         for (int i = 0; i < counts_[k]; ++i) tables_[k].push_back(rd16(d, at + 2 * size_t(i)));
+        // (the joint tables index the pose evaluate() sizes to joints_; 3 and 7 are user channels, sized as used)
+        if (k != 3 && k != 7)
+            for (uint16_t j : tables_[k])
+                if (j >= joints_) return fail(error, "animation joint past the skeleton");
         at += size_t(k == 0 ? (counts_[k] + 7) & ~7 : (counts_[k] + 3) & ~3) * 2;
     }
-    constR_ = relative(d, 0x3c);
-    constT_ = relative(d, 0x40);
-    constS_ = relative(d, 0x44);
-    constU_ = relative(d, 0x48);
+    // (a constant stream with no place in the file - its offset 0, or outside it - is none: put at the file's end,
+    // where evaluate's bounds read nothing and its joints keep the pose they're given, not the header as values)
+    auto stream = [&](size_t at) { const size_t o = relative(d, at); return o ? o : d.size(); };
+    constR_ = stream(0x3c);
+    constT_ = stream(0x40);
+    constS_ = stream(0x44);
+    constU_ = stream(0x48);
     const size_t dma = relative(d, 0x34), info = relative(d, 0x38);
     if (sets && (!dma || !info || dma + 8 * size_t(sets) > d.size() || info + 4 * size_t(sets) > d.size()))
         return fail(error, "animation frame sets outside the file");
     for (unsigned k = 0; k < sets; ++k) {
         Set s;
-        s.at = size_t(rd32(d, dma + 8 * k + 4));
+        s.at = size_t(uint32_t(rd32(d, dma + 8 * k + 4)));
         s.start = rd16(d, info + 4 * k);
         s.count = rd16(d, info + 4 * k + 2);
         sets_.push_back(s);
     }
     for (size_t k = 0; k < sets_.size(); ++k) {
+        if (sets_[k].at > d.size() || d.size() - sets_[k].at < 16) return fail(error, "animation frame set outside the file");
         const Layout L = layout(k);
-        if (sets_[k].at + 16 > d.size() || L.next > d.size() + 16) return fail(error, "animation frame set outside the file");
+        if (L.next > d.size() + 16) return fail(error, "animation frame set outside the file");
     }
     return true;
 }
@@ -307,10 +327,10 @@ void Animation::evaluate(float frame, std::vector<JointTransform>& pose, std::ve
             int keys;
             size_t a, b;
             const float t = bracket(ch, init + 12 * c, key, 12, nextInit + 12 * c, keys, a, b);
-            float v0[3], v1[3];
+            float* out = scale ? pose[tables_[table][c]].scale : pose[tables_[table][c]].translation;
+            float v0[3] = {out[0], out[1], out[2]}, v1[3] = {out[0], out[1], out[2]}; // (a key outside the file: the pose's value kept)
             vec3(a, v0);
             vec3(b, v1);
-            float* out = scale ? pose[tables_[table][c]].scale : pose[tables_[table][c]].translation;
             for (int e = 0; e < 3; ++e) out[e] = v0[e] + t * (v1[e] - v0[e]);
             key += 12 * size_t(keys);
         }

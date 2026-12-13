@@ -103,12 +103,20 @@ bool parsePhys(const std::vector<uint8_t>& f, PhysScene& out, std::string* error
     for (uint32_t k = 0; k < shapes; ++k) {
         const size_t at = u32(shapeAt + 4 * size_t(k));
         PhysShape s;
-        s.kind = PhysShape::Kind(u32(at));
+        // (the kind read raw - one past the enum's would be UB to convert - and the whole record
+        // in the file: a cut one read as zeros was a box of nothing, its collision lost)
+        const uint32_t kind = has(at, 4) ? u32(at) : ~0u;
+        static const size_t kRecord[3] = {0x14, 0xc, 0x30};
+        if (kind > 2) return fail(error, "PHYS shape of an unknown kind");
+        if (!has(at, kRecord[kind])) return fail(error, "PHYS shape outside the file");
+        s.kind = PhysShape::Kind(kind);
         if (s.kind == PhysShape::Box) {
             for (int c = 0; c < 3; ++c) s.halfExtents[size_t(c)] = f32(at + 4 + 4 * size_t(c));
             s.surfaces.push_back(u32(at + 0x10));
         } else if (s.kind == PhysShape::Sphere) {
             s.radius = f32(at + 4);
+            // (a NaN one would touch everything - an exit taken from anywhere)
+            if (!std::isfinite(s.radius) || s.radius < 0) return fail(error, "PHYS sphere of no radius");
             s.surfaces.push_back(u32(at + 8));
         } else if (s.kind == PhysShape::Mesh) {
             const uint32_t nv = u32(at + 4), nt = u32(at + 8);

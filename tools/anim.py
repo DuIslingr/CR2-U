@@ -189,8 +189,19 @@ class Anim:
         """each set's computed parts end where its own sizes and the next set say"""
         problems = []
         for k in range(len(self.sets)):
+            off = self.sets[k][2]
+            if off + 16 > len(self.d):
+                problems.append(f'set {k}: its header at {off:#x} past the end ({len(self.d):#x})')
+                continue
             L = self.set_layout(k)
             n = L['count']
+            sz = L['sizes']
+            # (the parts as their sizes say - initial values, bits, keys - within the data before they're read)
+            # (the user keys start 4-aligned, as set_layout puts them)
+            end = ((L['keyS'] + sz[6] + 3) & ~3) + sz[7]
+            if end > len(self.d):
+                problems.append(f'set {k}: its data ends at {end:#x}, past the end ({len(self.d):#x})')
+                continue
             nkR = nkT = nkS = 0
             bitsAt = L['bits']
             for ch in range(self.aR + self.aT + self.aS):
@@ -199,11 +210,12 @@ class Anim:
                     nkR += cnt
                 elif ch < self.aR + self.aT:
                     nkT += cnt
-                else:
+                elif ch < self.aR + self.aT + self.aS:
                     nkS += cnt
-            sz = L['sizes']
-            want = (6 * self.aR, 12 * self.aT, 12 * self.aS, 6 * nkR, 12 * nkT, 12 * nkS)
-            have = (sz[0], sz[1], sz[2], sz[4], sz[5], sz[6])
+            # (user channels' initial values too, 4 bytes each; their keys' size is not 4 a key bit - the game's
+            # UI animations store other sizes there - so it is not checked)
+            want = (6 * self.aR, 12 * self.aT, 12 * self.aS, 4 * self.aU, 6 * nkR, 12 * nkT, 12 * nkS)
+            have = (sz[0], sz[1], sz[2], sz[3], sz[4], sz[5], sz[6])
             # (the stored sizes include padding to 4 bytes: what follows is aligned)
             if any(not (w <= h < w + 4) for w, h in zip(want, have)):
                 problems.append(f'set {k}: sizes {have}, computed {want}')
@@ -248,6 +260,7 @@ def main(argv):
                 layout_bad += 1
                 if layout_bad <= 5:
                     print(name, probs[:2])
+                continue  # (its frame sets not as their sizes say: no poses sampled from them)
             # the figure's skeleton: the name up to the motion (c217e080 -> c217)
             base = None
             for cut in range(len(name) - 5, 0, -1):
@@ -277,7 +290,7 @@ def main(argv):
         print(f'{n} animations: {n - layout_bad} with every frame set as its sizes say; rotations off unit '
               f'length in {unit_bad} sampled frames; {boundaries} frame set boundaries, the largest relative '
               f'difference across one {worst[0]:.2g} ({worst[1]})')
-        return 0
+        return 1 if layout_bad or unit_bad else 0
     print(__doc__)
     return 1
 

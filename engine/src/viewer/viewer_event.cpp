@@ -4,6 +4,8 @@
 #include "platform/atomic_file.hpp"
 #include "script/gamesave.hpp"
 
+#include <cerrno>
+
 namespace cr2_viewer {
 
 // The events' runtime the screen shows: the vista's, else the field's
@@ -74,8 +76,10 @@ void Viewer::updateCredits(float dt) {
         cr2::GameState::Next& n = game.next;
         const std::string pp = n.popPoint;
         n.popPoint.clear(), n.fieldMode = -1;
-        if (!pp.empty()) enterMap(pp.substr(0, 5), pp, "credit"); // (FldMain::Init mode 4: CallEvent("credit"))
-        else enterMap(returnMap, "", "credit");
+        // (FldMain::Init mode 4: CallEvent("credit")) - its map won't load (a damaged copy): the field before the vista (returnMap) instead
+        if (!pp.empty() && enterMap(pp.substr(0, 5), pp, "credit")) return;
+        if (!pp.empty()) SDL_Log("play: %s won't load after the credits - back to %s", pp.c_str(), returnMap.c_str());
+        if (!enterMap(returnMap, "", "credit")) SDL_Log("play: %s won't load either - the field left as it was", returnMap.c_str());
     }
 }
 void Viewer::drawCredits() {
@@ -314,7 +318,10 @@ float Viewer::eventLead() const { return battleMode && battleScript ? battleScri
 void Viewer::updateEvent(float dt) {
     if (event && !event->mapAnimPaused) vistaMapTime += dt;
     eventClock = std::min(eventClock + dt, 0.25f);
-    for (; eventClock >= cr2::EventRuntime::kTick && eventMode; eventClock -= cr2::EventRuntime::kTick) stepEvent();
+    while (eventClock >= cr2::EventRuntime::kTick && eventMode) { // (the tick spent first: a vista it chains to starts its own clock at 0, not one under)
+        eventClock -= cr2::EventRuntime::kTick;
+        stepEvent();
+    }
 }
 
 // the models where the scene has them, playing what the script chose (ChangeAnimator: their
@@ -585,7 +592,8 @@ void Viewer::drawWindow(WindowLayout& wl, bool showsMessage, int w, int h) {
     const float k = std::min(float(w) / 0.96f, float(h) / 0.64f);
     const int px = int(k + 0.5f);
     std::string key = std::to_string(ev->messageWindow()) + "\n" + speaker + "\n" + std::to_string(ev->page()) + "\n";
-    for (const cr2::TextLine& ln : ev->message().pages[size_t(ev->page())].lines) key += ln.text + "\n";
+    for (const cr2::TextLine& ln : ev->message().pages[size_t(ev->page())].lines) // (its colour and slot too: they're drawn from it)
+        key += std::to_string(ln.colour) + (ln.centred ? "c " : " ") + ln.text + "\n";
     if (key != shownText || px != shownPx) {
         for (TextQuad& q : textQuads) dev->destroy(q.tex);
         textQuads.clear();
@@ -913,8 +921,18 @@ void Viewer::titleAnswer(bool yes) {
         if (yes) t.action = 4, t.stage = 8, t.ask = 0, t.doneAt = uiClock + 1.25f;
         else titleAsk(103);
     } else if (ask == 107) {
-        if (yes) t.action = 2, t.stage = 8, t.ask = 108, t.doneAt = uiClock + 2.0f; // ("Load complete." a second, then the fade)
-        else toPanel();
+        if (yes) { // ("Load complete." a second, then the fade - once the save is read: one that can't be, said at once, not after it)
+            std::string text;
+            if (std::FILE* f = std::fopen(savePath("save1.txt").c_str(), "rb")) {
+                char buf[4096];
+                for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
+                std::fclose(f);
+            }
+            cr2::GameState check;
+            std::map<std::string, std::string> extra;
+            if (!check.load(text, &extra)) return titleLoadFailed();
+            t.action = 2, t.stage = 8, t.ask = 108, t.doneAt = uiClock + 2.0f;
+        } else toPanel();
     }
 }
 void Viewer::titleToken(const std::string& tok) {
@@ -1230,19 +1248,26 @@ void Viewer::drawTitle() {
 }
 bool Viewer::titleOptions() const { return titleMenu.stage == 9; }
 void Viewer::resetData() {
+    bool kept = false; // (a file that could be neither moved aside nor removed: the reset told as partial)
     for (const char* file : {"save1.txt", "cont.txt", "system.txt"}) { // (CR2-U keeps the last as <file>.bak)
         const std::string path = savePath(file), bak = path + ".bak";
-        if (!saveExists(file) && std::strcmp(file, "system.txt") != 0) continue;
+        // (there: asked of the folder, not by opening it - one that can't be read is still moved aside or removed, or the
+        // reset told as partial; an empty save1 / cont is none, DeleteCont's, as saveExists says)
+        SDL_PathInfo info{};
+        const bool there = SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_FILE;
+        if (!there || (info.size == 0 && std::strcmp(file, "system.txt") != 0)) continue; // (none: an earlier backup left as it is)
         std::remove(bak.c_str());
-        std::rename(path.c_str(), bak.c_str());
+        if (std::rename(path.c_str(), bak.c_str()) != 0 && std::remove(path.c_str()) != 0)
+            kept = true, SDL_Log("options: %s could be neither kept as %s nor removed", path.c_str(), bak.c_str());
     }
+    if (kept) titleMenu.notice = "Some of the game data could not be reset.\nIts files have been kept.";
     systemRead = true, systemFound = false, systemFlags.clear();
     std::fill(std::begin(systemOptions), std::end(systemOptions), -1);
     optionLanguage = deviceLanguage(), optionQuality = 0; // (Cr3OptionData::Init: the volumes full, the language the device's)
     std::fill(std::begin(optionVolume), std::end(optionVolume), 100);
     game = cr2::GameState();
     setVersionUpFlags(); // (Cr3UtilInitWork(false) keeps 201 and 202)
-    SDL_Log("options: the game data reset");
+    SDL_Log("options: the game data reset%s", kept ? " (partly)" : "");
 }
 // OptionMenu::TouchSimpleRelease: the seat's tap areas 1 Title Screen, 2 Manual, 3 / 4 the
 // quality back / on (circle 98 on), 5 / 6 the language back / on (circle 99 on); the question's
@@ -1319,8 +1344,11 @@ void Viewer::openManual() {
         // (a record: a title per language - the Vita's 7, the others' 8 -, its flag, its id)
         const size_t langs = messageLanguages(d, 8), stride = 4 * langs + 8;
         const size_t lang = size_t(std::clamp(optionLanguage, 0, 7)) < langs ? size_t(std::clamp(optionLanguage, 0, 7)) : 1;
-        for (uint32_t k = 0, n = u32(8); k < n; ++k) {
-            const size_t r = records + size_t(k) * stride;
+        // (no more than the whole records between the two offsets, in the file: a count past them - a damaged copy - read zeros as
+        // entries, up to four billion of them)
+        const size_t whole = records <= strings && strings <= d.size() ? (strings - records) / stride : 0;
+        for (size_t k = 0, n = std::min<size_t>(u32(8), whole); k < n; ++k) {
+            const size_t r = records + k * stride;
             const int flag = int(u32(r + 4 * langs));
             if (flag != 0 && !game.flag(flag)) continue; // (Cr3UtilFlagCheck)
             ManualEntry e;
@@ -1574,26 +1602,56 @@ bool folderThere(const std::string& p) {
 bool writableFolder(const std::string& dir) {
     const bool was = folderThere(dir);
     if (!was && !SDL_CreateDirectory(dir.c_str())) return false;
-    const std::string probe = dir + ".cr2u-write-test";
-    std::FILE* f = std::fopen(probe.c_str(), "wb");
+    // (made new - "x": a file of that name already there is neither emptied nor removed; another name tried)
+    std::string probe;
+    std::FILE* f = nullptr;
+    for (int k = 0; k < 8 && !f; ++k) {
+        probe = dir + ".cr2u-write-test" + (k ? std::to_string(k) : std::string());
+        if (!(f = std::fopen(probe.c_str(), "wbx")) && errno != EEXIST) break;
+    }
     if (f) std::fclose(f), std::remove(probe.c_str());
     if (!f && !was) SDL_RemovePath(dir.c_str());
     return f != nullptr;
 }
 // A first portable start: the earlier per-user install's files (saves, settings.ini - its data= line too -, the
 // system data) COPIED into `to`, never moved - the per-user folder keeps them; its logs and shader cache left
-// (folders too: a copy of the game there is still looked for there - dataPlaces)
-void copyEarlierInstall(const std::string& from, const std::string& to) {
-    if (from.empty() || !folderThere(from)) return;
-    std::error_code ec;
-    int copied = 0;
-    for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(from), ec)) {
+// (folders too: a copy of the game there is still looked for there - dataPlaces). False where one couldn't be
+// copied: what this start copied is removed again - a portable folder holding part of them (save1.txt without its
+// system.txt) would pass for one set up, and the next start, finding the folder, would copy nothing
+bool copyEarlierInstall(const std::string& from, const std::string& to) {
+    if (from.empty() || !folderThere(from)) return true;
+    std::error_code ec, listed;
+    std::vector<std::filesystem::path> copied;
+    bool whole = true;
+    // (a folder that can't be listed - or stops being listed, or an entry that can't be looked at - isn't a copy
+    // made whole: an empty user/ taken for one, the next start would copy nothing)
+    std::filesystem::directory_iterator it(std::filesystem::u8path(from), listed), end;
+    for (; !listed && it != end; it.increment(listed)) {
+        const std::filesystem::directory_entry& e = *it;
         const std::string name = e.path().filename().u8string();
-        if (!e.is_regular_file(ec) || name == "cr2view.log" || name == "cr2view.prev.log" || name == "vulkan-pipelines.bin") continue;
+        const bool file = e.is_regular_file(ec);
+        if (ec) {
+            whole = false;
+            SDL_Log("user folder: %s can't be looked at (%s)", e.path().u8string().c_str(), ec.message().c_str());
+            continue;
+        }
+        if (!file || name == "cr2view.log" || name == "cr2view.prev.log" || name == "vulkan-pipelines.bin") continue;
         std::error_code cec;
-        if (std::filesystem::copy_file(e.path(), std::filesystem::u8path(to + name), std::filesystem::copy_options::skip_existing, cec)) ++copied;
+        const auto target = std::filesystem::u8path(to + name);
+        if (std::filesystem::copy_file(e.path(), target, std::filesystem::copy_options::skip_existing, cec)) copied.push_back(target);
+        else if (cec) { // (skip_existing: an error is a copy this start began - what it made of it goes too)
+            whole = false;
+            SDL_Log("user folder: %s not copied (%s)", e.path().u8string().c_str(), cec.message().c_str());
+            std::filesystem::remove(target, cec);
+        }
     }
-    if (copied) SDL_Log("user folder: %d file(s) of the earlier per-user install copied from %s (kept there too)", copied, from.c_str());
+    if (listed) whole = false, SDL_Log("user folder: %s can't be listed (%s)", from.c_str(), listed.message().c_str());
+    if (!whole) {
+        for (const auto& c : copied) std::filesystem::remove(c, ec);
+        return false;
+    }
+    if (!copied.empty()) SDL_Log("user folder: %d file(s) of the earlier per-user install copied from %s (kept there too)", int(copied.size()), from.c_str());
+    return true;
 }
 } // namespace
 void Viewer::setProfileChoice(int choice, const std::string& dir) { profileChoice = choice, profileUserDir = dir; }
@@ -1651,8 +1709,12 @@ std::string Viewer::profileFolder() {
         const std::string dir = portableFolder();
         const bool first = !dir.empty() && !folderThere(dir);
         if (!dir.empty() && writableFolder(dir)) {
-            if (first) copyEarlierInstall(perUserFolder(false), dir);
-            return chosen = dir;
+            if (!first || copyEarlierInstall(perUserFolder(false), dir)) return chosen = dir;
+            // (not fully copied: the per-user folder for now, the folder this start made gone again - the next start
+            // copies afresh)
+            SDL_Log("user folder: the earlier per-user install not fully copied into %s - the per-user folder for now", dir.c_str());
+            if (!SDL_RemovePath(dir.c_str())) SDL_Log("user folder: %s not removed (%s)", dir.c_str(), SDL_GetError());
+            return chosen = perUserFolder(true);
         }
         if (profileChoice == 1) SDL_Log("--portable: %s can't be written - the per-user folder instead", dir.empty() ? "(no program folder)" : dir.c_str());
     }
@@ -1664,12 +1726,48 @@ std::string Viewer::savePath(const char* file) {
     const std::string dir = profileFolder();
     return !dir.empty() ? dir + file : std::string("cr2u-") + file;
 }
+// (one that can't be read - cut short, or a later port's - is still the player's: the scripts' own writes (SaveCont,
+// SaveSystem, DeleteCont) and the options' end would write over it unasked, a save without a copy of it kept.
+// A departure: the original's writes don't look at what they replace)
+bool Viewer::keepUnreadable(const char* file) {
+    const std::string path = savePath(file);
+    std::FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f && errno == ENOENT) return true; // (none: nothing to keep)
+    if (!f) return SDL_Log("%s: can't be opened (%s) - not written over", path.c_str(), std::strerror(errno)), false; // (there, but not to be read: not known to be none)
+    std::string text;
+    char buf[4096];
+    for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
+    const bool failed = std::ferror(f) != 0;
+    std::fclose(f);
+    if (failed) return SDL_Log("%s: can't be read - not written over", path.c_str()), false; // (a read cut short isn't an empty one)
+    if (text.empty()) return true; // (DeleteCont's: none)
+    bool readable = false;
+    if (std::strcmp(file, "system.txt") == 0) { // (as readSystem takes it: its first line, and a flags line)
+        std::istringstream in(text);
+        std::string line;
+        if (std::getline(in, line) && line == "CR2-U system 1")
+            for (std::string key; !readable && std::getline(in, line);) readable = (std::istringstream(line) >> key) && key == "flags";
+    } else {
+        cr2::GameState g;
+        readable = g.load(text);
+    }
+    if (readable) return true;
+    std::string stem = file;
+    stem = stem.substr(0, stem.rfind('.'));
+    const std::string keep = savePath((stem + "-unreadable-" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".txt").c_str());
+    if (!SDL_CopyFile(path.c_str(), keep.c_str())) {
+        SDL_Log("%s: can't be read, nor kept as %s (%s) - not written over", path.c_str(), keep.c_str(), SDL_GetError());
+        return false;
+    }
+    SDL_Log("%s: can't be read - kept as %s before writing over it", path.c_str(), keep.c_str());
+    return true;
+}
 void Viewer::scriptSave(int kind) {
     if (!scriptSaves) return;
     if (kind == 0) writeSave();
     else if (kind == 1) writeSave("cont.txt");
     else if (kind == 3) writeSystem(); // (SaveSystem: the system data at once)
-    else if (!crstorage::replaceFile(savePath("cont.txt"), "")) SDL_Log("could not clear continue data"); // (DeleteCont: none to continue)
+    else if (!keepUnreadable("cont.txt") || !crstorage::replaceFile(savePath("cont.txt"), "")) SDL_Log("could not clear continue data"); // (DeleteCont: none to continue)
 }
 bool Viewer::writeSave(const char* file) {
     std::map<std::string, std::string> extra;
@@ -1682,11 +1780,12 @@ bool Viewer::writeSave(const char* file) {
                        std::to_string(optionVolume[1]) + " " + std::to_string(optionVolume[2]);
     const std::string text = game.save(extra), path = savePath(file);
     std::string error;
-    const bool ok = crstorage::replaceFile(path, text, &error);
+    const bool ok = keepUnreadable(file) && crstorage::replaceFile(path, text, &error);
     if (!ok) SDL_Log("save failed: %s", error.c_str());
     SDL_Log("save: %s %s", path.c_str(), ok ? "written" : "not written");
-    if (ok && std::strcmp(file, "save1.txt") == 0) writeSystem(); // (SaveConfirmationMenu: Cr3Util_Save_SystemData too)
-    return ok;
+    // (SaveConfirmationMenu: Cr3Util_Save_SystemData too - its failure the save's, "Could not save": the flags it holds
+    // are part of the save)
+    return ok && (std::strcmp(file, "save1.txt") != 0 || writeSystem());
 }
 void Viewer::restoreFieldPosition(const float* position, float yaw) {
     player[0] = position[0], player[1] = position[1], player[2] = position[2], heading = yaw;

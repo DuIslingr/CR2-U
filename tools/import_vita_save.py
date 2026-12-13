@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -207,6 +208,19 @@ def omega_saves(data, stamp):
     return saves
 
 
+def cr2_options(system):
+    """The system save's options (+0x80, Cr3OptionData: the BGM, SE and voice volumes as floats - 50.0 a
+    fresh one's - then the language, then the screen's byte, then the quality's: SetOffScreenMode's +0x11,
+    0 High, 1 Middle, 2 Low) as CR2-U's "options" line wants them: the language, the quality (another
+    value High, as Init's 0), the three volumes (0 .. 100) - as the native importer (vita_import.hpp)"""
+    def volume(o):
+        v = unpack(system, "f", o)[0]
+        return int(math.floor(v + 0.5)) if 0 <= v <= 100 else 50
+    language = integer(system, 0x8c)
+    quality = system[0x91]
+    return [language if 0 <= language <= 7 else 1, quality if quality <= 2 else 0, volume(0x80), volume(0x84), volume(0x88)]
+
+
 def cr2_save(data, system, stamp):
     fs = flags(data, 0x630, 500)
     fs = [f for f in fs if f > 1000] + flags(system, 4, 0x7c)
@@ -237,7 +251,7 @@ def cr2_save(data, system, stamp):
     rows += [line("owned", unpack(data, "I", 0x29c)), line("difficulty", [data[0x34]]),
              line("boxes", box), line("global", unpack(data, "32i", 0x824)), line("map", [map_name]),
              line("place", [x, y, z, 2 * math.atan2(q[1], q[3])]), line("saved", [stamp]),
-             line("playtime", unpack(data, "I", 0x10)), line("options", unpack(system, "5i", 0x80))]
+             line("playtime", unpack(data, "I", 0x10)), line("options", cr2_options(system))]
     return "\n".join(rows) + "\n"
 
 
@@ -294,8 +308,11 @@ def gene_values(g, uid, stocked):
 
 
 def cr3_save(doc):
-    sd, profile = doc["savedata"], doc["profile"]
-    field = sd["field"]
+    # (a section that isn't an object - "savedata": null - is a bad save, not a crash)
+    sd, profile = doc.get("savedata"), doc.get("profile")
+    field = sd.get("field") if isinstance(sd, dict) else None
+    if not all(isinstance(x, dict) for x in (sd, profile, field)):
+        raise InvalidSave("invalid CR3 savedata, profile or field section")
     dungeon, area = field["nDungeonNum"], field["nAreaNum"]
     if not 0 <= dungeon < len(CR3_DUNGEONS) or not 0 <= area < 99:
         raise InvalidSave("invalid CR3 area")
@@ -397,11 +414,13 @@ def resolve(source, game):
 def convert(source, game):
     root = resolve(source, game)
     title, slot = TITLES[game]
-    outputs, notes, used = {}, [], []
+    outputs, notes, used = {}, [], {}
+    # (the sources' hashes are of the very bytes decoded, not the files read again later)
     def read(n, size=None):
         p = root / f"SAVEDATA{slot + n:04}.bin"
-        used.append(p)
-        return binary(p, size) if size is not None else p.read_bytes()
+        data = binary(p, size) if size is not None else p.read_bytes()
+        used[p] = hashlib.sha256(data).hexdigest()
+        return data
     if game == "cr3":
         read(0)  # include original global settings in the source manifest
         for i in range(1, 4):
@@ -412,15 +431,20 @@ def convert(source, game):
             outputs[f"save{i}.txt"] = cr3_save(doc)
             # Preserve original-only records (online metadata, achievements, alternate VS
             # loadouts, etc.) separately; the source export is never changed.
-            outputs[f"vita-slot{i}.json"] = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+            sidecar = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+            try:
+                sidecar.encode("utf-8")
+            except UnicodeEncodeError:  # (a lone surrogate from a \ud800 escape: kept, as an escape)
+                sidecar = json.dumps(doc, ensure_ascii=True, indent=2) + "\n"
+            outputs[f"vita-slot{i}.json"] = sidecar
     else:
         if game == "cr2":
             p = root / f"SAVEDATA{slot:04}.bin"
             system = binary(p, p.stat().st_size)
             if len(system) not in (0x98, 0xb8):
                 raise InvalidSave("invalid CR2 system file size")
-            used.append(p)
-            outputs["system.txt"] = "CR2-U system 1\n" + line("flags", flags(system, 4, 0x7c)) + "\n" + line("options", unpack(system, "5i", 0x80)) + "\n"
+            used[p] = hashlib.sha256(system).hexdigest()
+            outputs["system.txt"] = "CR2-U system 1\n" + line("flags", flags(system, 4, 0x7c)) + "\n" + line("options", cr2_options(system)) + "\n"
             make = lambda d, stamp: {"save1.txt": cr2_save(d, system, stamp)}
             size = 0x910
         else:
@@ -435,17 +459,22 @@ def convert(source, game):
         if suspend.exists():
             try:
                 d = binary(suspend, size)
-                used.append(suspend)
                 resume = make(d, int(suspend.stat().st_mtime))
                 outputs["cont.txt" if game == "cr2" else "resume.dat"] = resume["save1.txt" if game == "cr2" else "resume.dat"]
-            except InvalidSave as err:
+                used[suspend] = hashlib.sha256(d).hexdigest()
+            except (InvalidSave, OSError) as err:  # (the optional suspend unreadable too: the manual save still goes in)
                 notes.append(f"Skipped suspend save: {err}. Using the valid manual save for resume.")
     if not any(k.startswith("save") for k in outputs):
         raise InvalidSave("no gameplay slots found")
     manifest = {"game": game, "title": title, "notes": notes,
-                "sources": {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in used},
+                "sources": {str(p): h for p, h in used.items()},
                 "outputs": sorted(outputs)}
     outputs["vita-import.json"] = json.dumps(manifest, indent=2) + "\n"
+    for name, text in outputs.items():  # (what a real import would fail to write, a dry run fails on too)
+        try:
+            text.encode("utf-8")
+        except UnicodeEncodeError as err:
+            raise InvalidSave(f"{name}: text that can't be written as UTF-8") from err
     return outputs, notes
 
 
@@ -469,11 +498,21 @@ def install(outputs, destination, replace=False):
                 (Path(stage) / name).replace(destination / name)
                 written.append(name)
         except OSError:
+            # (each restored by a copy beside it renamed over it - never bytes copied onto the live file;
+            # a failure leaves the others still tried, and says where the backup is)
+            failed = []
             for name in written:
-                if name in existing:
-                    shutil.copy2(backup / name, destination / name)
-                else:
-                    (destination / name).unlink()
+                try:
+                    if name in existing:
+                        restore = Path(stage) / (name + ".restore")
+                        shutil.copy2(backup / name, restore)
+                        os.replace(restore, destination / name)
+                    else:
+                        (destination / name).unlink()
+                except OSError:
+                    failed.append(name)
+            if failed:
+                print("Could not restore " + ", ".join(failed) + "; the previous files are in " + str(backup), file=sys.stderr)
             raise
     return backup
 
@@ -500,7 +539,7 @@ def main():
                 print("Previous saves backed up to", backup)
         print(("Validated" if args.dry_run else "Imported") + f" {args.game}: " + ", ".join(outputs))
         print("Destination:", args.output.resolve())
-    except (OSError, ValueError, KeyError, struct.error, binascii.Error) as err:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, struct.error, binascii.Error) as err:
         parser.exit(1, f"Import failed: {err}\n")
 
 

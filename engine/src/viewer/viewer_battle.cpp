@@ -2,6 +2,8 @@
 
 #include "platform/atomic_file.hpp"
 
+#include <charconv>
+
 namespace cr2_viewer {
 
 void Viewer::skipBattle() {
@@ -100,17 +102,28 @@ void Viewer::readSystem() {
     std::istringstream in(text);
     std::string line;
     if (!std::getline(in, line) || line != "CR2-U system 1") return;
-    systemFound = true;
+    // (taken only with its flags line - writeSystem always writes one, empty too: a file cut short after its first
+    // line would clear every system flag of the save -, its options only when all five are there)
+    std::vector<int> flags;
+    int options[5] = {-1, -1, -1, -1, -1};
+    bool haveFlags = false;
     while (std::getline(in, line)) {
         std::istringstream l(line);
         std::string key;
         l >> key;
-        if (key == "flags")
+        if (key == "flags") {
+            haveFlags = true;
             for (int n; l >> n;)
-                if (n >= 0 && n < kSystemFlags) systemFlags.push_back(n); // (all this file holds)
-        else if (key == "options")
-            for (int& o : systemOptions) l >> o;
+                if (n >= 0 && n < kSystemFlags) flags.push_back(n); // (all this file holds)
+        } else if (key == "options") {
+            int o[5];
+            if (l >> o[0] >> o[1] >> o[2] >> o[3] >> o[4]) std::memcpy(options, o, sizeof o);
+        }
     }
+    if (!haveFlags) return void(SDL_Log("system data: %s has no flags line - not read", savePath("system.txt").c_str()));
+    systemFound = true;
+    systemFlags = std::move(flags);
+    std::memcpy(systemOptions, options, sizeof options);
 }
 void Viewer::applySystem() {
     if (!systemRead) readSystem();
@@ -620,6 +633,12 @@ void Viewer::inputToken(const std::string& t) {
         return;
     }
     bool ok = false;
+    int num = 0;
+    auto number = [&](size_t from, int& v) { // (digits to its end, in an int's range: atoi's overflow is undefined)
+        const char* end = t.data() + t.size();
+        const auto r = std::from_chars(t.data() + from, end, v);
+        return r.ec == std::errc() && r.ptr == end;
+    };
     static const std::pair<const char*, SDL_Keycode> kKeys[] = {{"up", SDLK_UP}, {"down", SDLK_DOWN}, {"left", SDLK_LEFT},
                                                                 {"right", SDLK_RIGHT}, {"enter", SDLK_RETURN}};
     for (const auto& [n, key] : kKeys)
@@ -634,7 +653,7 @@ void Viewer::inputToken(const std::string& t) {
                                                               {"language-", 3105}, {"language+", 3106}, {"yes", 3201}, {"no", 3202},
                                                               {"graphics", 3110}};
     for (const auto& [n, id] : kOptionTaps)
-        if (t == n && (optionsOpen || optionsAsk)) {
+        if (t == n && (id == 3201 || id == 3202 ? optionsAsk : optionsOpen || optionsAsk)) { // (Yes / No: only to a question asked - Yes alone went to the title)
             optionTap(id);
             SDL_Log("input %s", t.c_str());
             return;
@@ -644,13 +663,13 @@ void Viewer::inputToken(const std::string& t) {
     else if (t == "pick" && manualStage == 1) playManual(manualCursor), ok = true; // (the manual's row in focus)
     else if (t == "back" && optionsOpen) optionsBack(), ok = true;
     else if (t == "back") commandInput.back(), audio.playSe(0xb5, false), ok = true;
-    else if (t.size() > 1 && t[0] == 'a' && std::isdigit(static_cast<unsigned char>(t[1]))) ok = commandInput.pickAwakening(std::atoi(t.c_str() + 1));
-    else if (t.size() > 1 && t[0] == 's' && std::isdigit(static_cast<unsigned char>(t[1]))) ok = commandInput.pickSopia(std::atoi(t.c_str() + 1));
-    else if (t.size() > 1 && t[0] == 'i' && std::isdigit(static_cast<unsigned char>(t[1]))) ok = commandInput.pickItem(std::atoi(t.c_str() + 1));
-    else if (t.size() > 1 && t[0] == 'v' && std::isdigit(static_cast<unsigned char>(t[1]))) ok = commandInput.pickAdvent(std::atoi(t.c_str() + 1));
+    else if (t.size() > 1 && t[0] == 'a' && std::isdigit(static_cast<unsigned char>(t[1]))) ok = number(1, num) && commandInput.pickAwakening(num);
+    else if (t.size() > 1 && t[0] == 's' && std::isdigit(static_cast<unsigned char>(t[1]))) ok = number(1, num) && commandInput.pickSopia(num);
+    else if (t.size() > 1 && t[0] == 'i' && std::isdigit(static_cast<unsigned char>(t[1]))) ok = number(1, num) && commandInput.pickItem(num);
+    else if (t.size() > 1 && t[0] == 'v' && std::isdigit(static_cast<unsigned char>(t[1]))) ok = number(1, num) && commandInput.pickAdvent(num);
     else if (t == "awake") ok = commandInput.press(cr2::CommandInput::Awake);
     else if (t == "advent") ok = commandInput.press(cr2::CommandInput::Advent);
-    else if (!t.empty() && std::isdigit(static_cast<unsigned char>(t[0]))) ok = commandInput.pick(std::atoi(t.c_str()));
+    else if (!t.empty() && std::isdigit(static_cast<unsigned char>(t[0]))) ok = number(0, num) && commandInput.pick(num);
     else
         for (const auto& [n, id] : kNames)
             if (t == n) {
@@ -785,6 +804,7 @@ void Viewer::updateBattleSounds() {
             audio.stopAllVoices(0);
             const int slot = audio.playVoice(voiceJobs[k].clip);
             if (voiceJobs[k].command) commandVoiceSlot = slot;
+            else commandVoiceSlot = -1; // (the command's voice stopped above: its slot another's now, not waited on as it)
             voiceJobs.erase(voiceJobs.begin() + std::ptrdiff_t(k));
         } else ++k;
     if (pendingBgm > 0 && battleClock >= pendingBgmAt) { // (BtlResult / BtlGameover: 1.1 s on)
@@ -1131,6 +1151,16 @@ void Viewer::stepBattleShow() {
         (!announceQueue.empty() || battleClock - announceAt < kAnnounceStay))
         return;
     if (battleRules->exitTimer() >= 0) return; // (its exit coming: before a win or a loss is shown)
+    // (StepBattleOut, however the battle ends - an escape too: the items used and the MP kept written back)
+    auto keepSpent = [&] {
+        for (int id = 1; id < 300; ++id) game.itemCount[id] = static_cast<short>(battleRules->itemCount(id)); // (the items used)
+        for (int k = 0; k < 2; ++k) { // (the MP kept - the most with RestoreMp, skill 3, 5, standing; the HP back: Cr3RestorePlayerHP)
+            const cr2::Fighter& f = battleRules->fighter(k);
+            if (f.present && f.id >= 1 && f.id <= 9) game.mp[f.id - 1] = f.alive && f.has(3, 5) ? -1 : f.mp;
+            // (StepBattleOut: the party wiped out, BtlWork +0x15 2 - each one's MP back to the most)
+            if (f.present && f.id >= 1 && f.id <= 9 && battleRules->outcome() == 2) game.mp[f.id - 1] = -1;
+        }
+    };
     if (battleStep != BattleStep::Over && (battleRules->exited() || (battleRules->outcome() && battleStep != BattleStep::ActionEnd))) {
         if (!battleRules->exited() && battleRules->outcome() == 1) {
             battleRules->script("Battle_End"); // (BtlResult)
@@ -1155,13 +1185,7 @@ void Viewer::stepBattleShow() {
             audio.stopBgm(20), pendingBgm = 18, pendingBgmAt = battleClock + 1.1f;
             beginGameOver();
         }
-        for (int id = 1; id < 300; ++id) game.itemCount[id] = static_cast<short>(battleRules->itemCount(id)); // (the items used)
-        for (int k = 0; k < 2; ++k) { // (the MP kept - the most with RestoreMp, skill 3, 5, standing; the HP back: Cr3RestorePlayerHP)
-            const cr2::Fighter& f = battleRules->fighter(k);
-            if (f.present && f.id >= 1 && f.id <= 9) game.mp[f.id - 1] = f.alive && f.has(3, 5) ? -1 : f.mp;
-            // (StepBattleOut: the party wiped out, BtlWork +0x15 2 - each one's MP back to the most)
-            if (f.present && f.id >= 1 && f.id <= 9 && battleRules->outcome() == 2) game.mp[f.id - 1] = -1;
-        }
+        keepSpent();
         battleStep = BattleStep::Over, announceKept = false; // (the actions over: +0x131 set again)
         SDL_Log("battle over: %s (%.1f s)", battleRules->exited() ? "its script's exit" : battleRules->outcome() == 1 ? "won" : "lost", battleClock);
         showIndex = showActions.size();
@@ -1248,6 +1272,7 @@ void Viewer::stepBattleShow() {
                 // StepSetCommand to StepBattleOut, NextMode the update after that: the way out 2.15 s on)
                 showEnd = battleClock + (away ? kWait2s + 3 * cr2::EventRuntime::kTick : 1.0f); // (the loop's 2.0 s: +0x20 summed from StepEscapeSuccess's 0 - 41 updates; the failure's 1.0 s, 20)
                 if (away) {
+                    keepSpent(); // (an item used a turn before, MP spent: not undone by getting away)
                     battleStep = BattleStep::Over;
                     setBattleCamera(battle.camera);
                     break;
@@ -1485,7 +1510,9 @@ std::string Viewer::messageText(const std::string& file, int id) {
     if (id < 1 || uint32_t(id) > u32(8)) return {};
     // (the option's language: English the second; 4 bytes a language - the Vita's 7, the others' 8)
     const size_t langs = messageLanguages(d), lang = size_t(std::clamp(optionLanguage, 0, 7)) < langs ? size_t(std::clamp(optionLanguage, 0, 7)) : 1;
-    const size_t o = size_t(u32(4)) + u32(size_t(u32(0)) + size_t(id - 1) * 4 * langs + 4u * lang);
+    const size_t word = size_t(u32(0)) + size_t(id - 1) * 4 * langs + 4u * lang;
+    if (word + 4 > d.size() || word + 4 > u32(4)) return {}; // (a table cut short: no offset word - not 0, the strings' first, which isn't this one's)
+    const size_t o = size_t(u32(4)) + u32(word);
     std::string s;
     for (size_t k = o; k < d.size() && d[k]; ++k) s += char(d[k]);
     return s;
@@ -1581,8 +1608,9 @@ void Viewer::finishResult() {
     for (const std::string& s : out) SDL_Log("result: %s", s.c_str());
 }
 void Viewer::deathEffect(const char* name, int f, BattleUnit& u) {
+    const size_t before = commandEffects.size();
     commandEffect(name, f, false);
-    if (commandEffects.empty()) return;
+    if (commandEffects.size() <= before) return; // (it didn't load: none added - the last one there another's, left where it is)
     SceneEffect& fx = commandEffects.back();
     fx.follows = -1;
     fx.place = u.home;

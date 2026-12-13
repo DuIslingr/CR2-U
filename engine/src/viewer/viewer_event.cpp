@@ -74,8 +74,10 @@ void Viewer::updateCredits(float dt) {
         cr2::GameState::Next& n = game.next;
         const std::string pp = n.popPoint;
         n.popPoint.clear(), n.fieldMode = -1;
-        if (!pp.empty()) enterMap(pp.substr(0, 5), pp, "credit"); // (FldMain::Init mode 4: CallEvent("credit"))
-        else enterMap(returnMap, "", "credit");
+        // (FldMain::Init mode 4: CallEvent("credit")) - its map won't load (a damaged copy): the field before the vista (returnMap) instead
+        if (!pp.empty() && enterMap(pp.substr(0, 5), pp, "credit")) return;
+        if (!pp.empty()) SDL_Log("play: %s won't load after the credits - back to %s", pp.c_str(), returnMap.c_str());
+        if (!enterMap(returnMap, "", "credit")) SDL_Log("play: %s won't load either - the field left as it was", returnMap.c_str());
     }
 }
 void Viewer::drawCredits() {

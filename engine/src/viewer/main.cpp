@@ -336,6 +336,9 @@ int setSettingsSelfTest() {
     v.settings.msaa = 8; // (a --set one changed in Options: saved now)
     v.saveSettings();
     check(lineOf("msaa") == "msaa=8" && lineOf("vsync") == "vsync=1", "a --set setting changed in Options saved (" + lineOf("msaa") + ")");
+    v.settings.msaa = 4; // (and changed back to --set's value: the player's own now, saved too)
+    v.saveSettings();
+    check(lineOf("msaa") == "msaa=4" && lineOf("vsync") == "vsync=1", "a --set setting changed back to its --set value in Options saved (" + lineOf("msaa") + ")");
     std::printf("--set: %s\n", problems ? "FAILED" : "ok");
     return problems ? 1 : 0;
 }

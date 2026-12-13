@@ -258,6 +258,22 @@ int main() {
     }
 #endif
 
+    // vita/PCSG00457.lock - the four ports' one lock for the shared folder - held (another port setting up there now):
+    // a trilogy setup refused (--prepare 1, nothing replaced); a .part with its list is that run's, not a leftover - kept
+    // at a start and by --prepare's sweep (not its failure); recovered once the lock is let go of
+    {
+        const Held shared(v + "PCSG00457.lock");
+        check(shared.ok, "fixture: the trilogy's lock held");
+        put(t + "CR2/before.txt");
+        check(prepare(dump, game) == 1 && has(t + "CR2/before.txt") && others(), "the trilogy's lock held: the setup refused, nothing replaced");
+        fs::create_directories(fs::u8path(part), ec);
+        listed("CR1.elf\n"), move(t + "CR1.elf", part + "CR1.elf");
+        check(!cr2::installDroppedVita(g, game, out, true) && has(part + "CR1.elf") && has(v + "PCSG00457.carried"), "the trilogy's lock held: a start leaves the .part");
+        check(prepare("", game) == 0 && has(part + "CR1.elf") && has(v + "PCSG00457.carried"), "the trilogy's lock held: --prepare's sweep leaves the .part");
+    }
+    check(prepare("", game) == 0 && others() && clean(), "the trilogy's lock let go of: the carried part put back");
+    fs::remove(fs::u8path(t + "CR2/before.txt"), ec);
+
     // ... cut short between publish's two renames: the copy aside as PCSG00457.old, a carried part in the .part
     fs::create_directories(fs::u8path(part), ec);
     listed("CR1.elf\n"), move(t + "CR1.elf", part + "CR1.elf"), move(noSlash(t), v + "PCSG00457.old");

@@ -12,7 +12,8 @@
 //                        PCSG00457/ can be shared (one game folder - an AppImage's, /Applications - for CR1-U,
 //                        CRO-U, CR2-U, CR3-U): a setup carries the other games' <dir>/, <dir>.self, <dir>.elf
 //                        into its staged PCSG00457.part/ and back if it fails, listing them first in
-//                        PCSG00457.carried; a run cut short gives back what that list names
+//                        PCSG00457.carried; a run cut short gives back what that list names. The four
+//                        ports' one lock for it, PCSG00457.lock, is held round an install and each recovery
 //   translation/<id>/    (CR3-U) the Vita release's fan translation, ux0/rePatch/<id>
 //
 // - where the game folder can't be written, the same in the profile folder. Every start finds them

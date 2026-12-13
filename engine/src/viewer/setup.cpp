@@ -1108,6 +1108,63 @@ bool realDir(const std::string& p) { // (a folder, not a link to one)
     std::error_code ec;
     return std::filesystem::is_directory(std::filesystem::symlink_status(fsPath(noSlash(p)), ec));
 }
+// The setup's lock (<game folder>/cr2-prepare.lock - runPrepare's, and runSetup's in the game's own first start): a
+// file the system holds for this process alone and lets go of when it ends, however it ends (a cancelled step's
+// process is ended: no clean-up runs). Taken: no other step runs. `held`: another holds it - not a lock the folder
+// (or its filesystem) can't take, which isn't told as another setup: the game's own setup would never start
+struct StepLock {
+    bool held = false; // (take's false: another run has it - else the folder can't be written)
+    static int& here() { // (held by this process: runPrepare's, round the runSetup it answers - not taken again there)
+        static int n = 0;
+        return n;
+    }
+    static int& trilogyHere() { // (the trilogy's shared lock held by this process - its count apart: see takeTrilogy)
+        static int n = 0;
+        return n;
+    }
+    int& count; // (which of the two this one counts in)
+    StepLock() : count(here()) {}
+    explicit StepLock(int& counter) : count(counter) {}
+#ifdef _WIN32
+    HANDLE h = INVALID_HANDLE_VALUE;
+    bool take(const std::string& path) {
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h), --count; // (a second try - the profile folder's: the first one let go of)
+        h = CreateFileW(fsPath(path).wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        held = h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
+        if (h != INVALID_HANDLE_VALUE) ++count;
+        return h != INVALID_HANDLE_VALUE;
+    }
+    ~StepLock() {
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h), --count;
+    }
+#else
+    int fd = -1;
+    bool got = false;
+    bool take(const std::string& path) {
+        if (fd >= 0) close(fd), fd = -1, count -= got; // (a second try - the profile folder's: the first one let go of)
+        fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        got = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0;
+        held = fd >= 0 && !got && errno == EWOULDBLOCK;
+        if (got) ++count;
+        return got;
+    }
+    ~StepLock() {
+        if (fd >= 0) close(fd);
+        if (got) --count;
+    }
+#endif
+};
+// The trilogy's vita/PCSG00457/ is shared by the four ports, and each port's setup lock is its own file: one file
+// for the trilogy's folder alone, vita/PCSG00457.lock - the same name, flock / an exclusive open, in CR1-U, CRO-U,
+// CR2-U, CR3-U - held round an install there (its .part, the carry, the publish, the list's removal) and every
+// recovery of a .part and its list. Never removed. False: another run - maybe another port's - holds it, its .part no
+// leftover. Taken already by this process: not again. One that can't be taken at all (vita/ not writable): on, as the
+// setup lock - what follows fails as the folder's
+bool takeTrilogy(StepLock& lock, const std::string& v) {
+    if (StepLock::trilogyHere() > 0 || lock.take(v + "PCSG00457.lock") || !lock.held) return true;
+    SDL_Log("setup: another setup - maybe another Chaos Rings port's - holds %sPCSG00457.lock: the trilogy's folder left as it is", v.c_str());
+    return false;
+}
 // The trilogy's vita/PCSG00457/ can be shared: CR1-U, CRO-U, CR2-U and CR3-U set theirs up in the same one when their
 // game folders are one (an AppImage's folder, /Applications). A trilogy setup carries the other games' entries into its
 // staged PCSG00457.part/ before it takes the place, and back if it doesn't. The carry's list, beside the trilogy's
@@ -1175,6 +1232,10 @@ int installVita(const SetupGame& g, const VitaInstall& in, const std::string& r,
     const std::string tri = g.trilogyDir, name = in.trilogy ? "PCSG00457" : g.vitaId;
     const std::string v = r + "vita/", part = v + name + ".part/", done = v + name + "/";
     if (!isDir(v) && !SDL_CreateDirectory(v.c_str())) return 0;
+    // (the trilogy's folder shared: its lock held through all of it - the .part made, the carry, the publish. Another
+    // run's there now: refused - -1, not `notGame`, the folder's failure - not taken for a leftover, nor tried elsewhere)
+    StepLock shared(StepLock::trilogyHere());
+    if (in.trilogy && !takeTrilogy(shared, v)) return lastFailed() = Failed::CantBeWritten, -1;
     if (isDir(part)) { // (one a run cut short left - maybe another port's: the parts its list says it carried back first)
         if (in.trilogy && realDir(part) && !putCarriedBack(part, done, tri, true)) return 0;
         removeTree(part);
@@ -1343,45 +1404,6 @@ std::vector<std::string> androidFiles(const SetupGame& g, const std::vector<std:
     return files;
 }
 
-// The setup's lock (<game folder>/cr2-prepare.lock - runPrepare's, and runSetup's in the game's own first start): a
-// file the system holds for this process alone and lets go of when it ends, however it ends (a cancelled step's
-// process is ended: no clean-up runs). Taken: no other step runs. `held`: another holds it - not a lock the folder
-// (or its filesystem) can't take, which isn't told as another setup: the game's own setup would never start
-struct StepLock {
-    bool held = false; // (take's false: another run has it - else the folder can't be written)
-    static int& here() { // (held by this process: runPrepare's, round the runSetup it answers - not taken again there)
-        static int n = 0;
-        return n;
-    }
-#ifdef _WIN32
-    HANDLE h = INVALID_HANDLE_VALUE;
-    bool take(const std::string& path) {
-        if (h != INVALID_HANDLE_VALUE) CloseHandle(h), --here(); // (a second try - the profile folder's: the first one let go of)
-        h = CreateFileW(fsPath(path).wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        held = h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
-        if (h != INVALID_HANDLE_VALUE) ++here();
-        return h != INVALID_HANDLE_VALUE;
-    }
-    ~StepLock() {
-        if (h != INVALID_HANDLE_VALUE) CloseHandle(h), --here();
-    }
-#else
-    int fd = -1;
-    bool got = false;
-    bool take(const std::string& path) {
-        if (fd >= 0) close(fd), fd = -1, here() -= got; // (a second try - the profile folder's: the first one let go of)
-        fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-        got = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0;
-        held = fd >= 0 && !got && errno == EWOULDBLOCK;
-        if (got) ++here();
-        return got;
-    }
-    ~StepLock() {
-        if (fd >= 0) close(fd);
-        if (got) --here();
-    }
-#endif
-};
 // what a step cut short left half made in the game folder: the picks' .picked/, the copies' <name>.part, vita/.unpack/ -
 // and what it had put aside (<name>.old: publish's, the Android files'): put back where nothing took its place, else gone.
 // One that can't be put back where nothing took its place is the only copy: kept, and false - the step goes no further.
@@ -1394,7 +1416,11 @@ bool removeLeftovers(const std::string& root) {
     bool kept = true;
     if (isDir(root + ".picked")) removeTree(root + ".picked/");
     const std::string trilogyPart = root + "vita/PCSG00457.part/";
-    const bool uncarried = !realDir(trilogyPart) || putCarriedBack(trilogyPart, root + "vita/PCSG00457/", "", true);
+    // (the trilogy's shared folder under its own lock, held through the sweep below: another run there now - maybe
+    // another port's - its .part, .old and list are no leftovers: left as they are, and not this sweep's failure)
+    StepLock shared(StepLock::trilogyHere());
+    const bool busy = (realDir(trilogyPart) || present(root + "vita/PCSG00457.old")) && !takeTrilogy(shared, root + "vita/");
+    const bool uncarried = busy || !realDir(trilogyPart) || putCarriedBack(trilogyPart, root + "vita/PCSG00457/", "", true);
     if (!uncarried)
         kept = false, std::printf("%s holds the other games' parts that can't be put back - it is kept; set up again once the folder can be written.\n", trilogyPart.c_str());
     for (const char* kind : {"ios", "android", "vita", "translation"}) {
@@ -1404,6 +1430,7 @@ bool removeLeftovers(const std::string& root) {
         char** names = SDL_GlobDirectory(dir.c_str(), "*", 0, &count);
         for (int k = 0; names && k < count; ++k) {
             const std::string n = names[k], p = dir + n;
+            if (busy && std::string(kind) == "vita" && n.compare(0, 10, "PCSG00457.") == 0) continue;
             if (endsWith(n, ".old") && n.size() > 4 && (set || !exists(dir + n.substr(0, n.size() - 4)))) {
                 const std::string live = dir + n.substr(0, n.size() - 4);
                 if (!SDL_RenamePath(p.c_str(), live.c_str()))
@@ -1729,7 +1756,7 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
             // data) merged into this game's folder
             const std::string tri = g.trilogyDir;
             std::string dest, why;
-            bool notGame = false;
+            bool notGame = false, busy = false;
             // (copied in decrypted, already where the install would put it: read where it is)
             const std::string placed = roots[0] + "vita/" + (in.trilogy ? std::string("PCSG00457") : std::string(g.vitaId)) + "/",
                               placedGame = in.trilogy ? placed + tri + "/" : placed;
@@ -1738,6 +1765,7 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
                                     : inGameFolder(roots, [&](const std::string& r) {
                                           const int got = installVita(g, in, r, dest, why, notGame);
                                           if (got == 0) lastFailed() = Failed::CantBeWritten; // (the folder's: --prepare's 1, not a wrong copy's 2)
+                                          busy = busy || (got < 0 && !notGame); // (the trilogy's folder another setup's now)
                                           return got;
                                       });
             if (!ok) {
@@ -1748,6 +1776,7 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
                                 "too, or choose the dump with it.",
                                 {g.title, g.trilogyAddon, in.root}));
                 else if (notGame) tell(g, trf("{0} isn't {1}'s Vita release as the port reads it.", {in.root, g.title}));
+                else if (busy) tell(g, trf("Another setup of {0} is running in {1}. Wait for it to end, then start {2} again.", {g.title, roots[0] + "vita/", g.port}));
                 else tell(g, trf("The Vita release in {0} can't be copied into {1} (nor the profile folder's).", {in.root, roots[0] + "vita/"}));
                 continue;
             }
@@ -1903,9 +1932,11 @@ bool installDroppedVita(const SetupGame& g, const std::string& folder, SetupResu
     // (a trilogy carry cut short - the other ports' games moved into PCSG00457.part/, the copy there not yet replaced:
     // CR2's old copy still read, so no setup runs to recover it. Its list's entries put back here, on any start, as
     // removeLeftovers would - that alone, under the lock: the .part's own staged copy is left for the next setup's sweep)
-    if (*g.trilogyDir && realDir(v + "PCSG00457.part/") && present(carriedList(v + "PCSG00457/")) &&
-        !putCarriedBack(v + "PCSG00457.part/", v + "PCSG00457/", "", true))
-        SDL_Log("setup: the other games' parts carried into %sPCSG00457.part/ can't all be put back - kept there", v.c_str());
+    if (*g.trilogyDir && realDir(v + "PCSG00457.part/") && present(carriedList(v + "PCSG00457/"))) {
+        StepLock shared(StepLock::trilogyHere()); // (let go of before the install below, which takes it again)
+        if (takeTrilogy(shared, v) && !putCarriedBack(v + "PCSG00457.part/", v + "PCSG00457/", "", true))
+            SDL_Log("setup: the other games' parts carried into %sPCSG00457.part/ can't all be put back - kept there", v.c_str());
+    }
     VitaInstall in;
     std::string unpacked, archive, line; // (a dump's archive copied in: unpacked first, gone after; `line` its .unpacked entry)
     auto listed = [&] { // (once)
@@ -1956,6 +1987,8 @@ bool installDroppedVita(const SetupGame& g, const std::string& folder, SetupResu
                 {g.title, g.trilogyAddon, in.root}));
     } else if (notGame) {
         say(trf("{0} isn't {1}'s Vita release as the port reads it.", {in.root, g.title}));
+    } else if (got < 0) { // (another setup in the trilogy's folder now: not listed - tried again at the next start)
+        SDL_Log("setup: the Vita dump in %s left for the next start - another setup is in %sPCSG00457/", in.root.c_str(), v.c_str());
     } else {
         say(trf("The Vita dump can't be decrypted into {0} - it can't be written there.", {v}));
     }

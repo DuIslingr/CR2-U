@@ -1716,8 +1716,9 @@ bool Viewer::writeSave(const char* file) {
     const bool ok = crstorage::replaceFile(path, text, &error);
     if (!ok) SDL_Log("save failed: %s", error.c_str());
     SDL_Log("save: %s %s", path.c_str(), ok ? "written" : "not written");
-    if (ok && std::strcmp(file, "save1.txt") == 0) writeSystem(); // (SaveConfirmationMenu: Cr3Util_Save_SystemData too)
-    return ok;
+    // (SaveConfirmationMenu: Cr3Util_Save_SystemData too - its failure the save's, "Could not save": the flags it holds
+    // are part of the save)
+    return ok && (std::strcmp(file, "save1.txt") != 0 || writeSystem());
 }
 void Viewer::restoreFieldPosition(const float* position, float yaw) {
     player[0] = position[0], player[1] = position[1], player[2] = position[2], heading = yaw;

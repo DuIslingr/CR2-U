@@ -140,7 +140,7 @@ void Viewer::applySystem() {
 // Cr3UtilSetupVersionUp, run at every boot after the system data loads: system flags 201 and 202
 // (word 6 |= 0x600), the pub's 42 and 50 entries; Cr3UtilInitWork(false) (Reset Data) keeps both
 void Viewer::setVersionUpFlags() { game.setFlag(201, true), game.setFlag(202, true); }
-void Viewer::writeSystem() {
+bool Viewer::writeSystem() {
     systemRead = systemFound = true;
     systemFlags.clear();
     for (int n = 0; n < kSystemFlags; ++n)
@@ -153,7 +153,9 @@ void Viewer::writeSystem() {
     for (int v : o) text += " " + std::to_string(v);
     text += "\n";
     std::string error;
-    if (!crstorage::replaceFile(savePath("system.txt"), text, &error)) SDL_Log("system save failed: %s", error.c_str());
+    if (crstorage::replaceFile(savePath("system.txt"), text, &error)) return true;
+    SDL_Log("system save failed: %s", error.c_str());
+    return false;
 }
 // Fresh game / retry boundary. System settings are applied by newGame;
 // save loading or explicit carryOver runs afterward and supplies its own progress.

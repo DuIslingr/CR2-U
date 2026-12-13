@@ -1340,7 +1340,8 @@ void Viewer::drawScene(int w, int h) {
         if (script && script->camera().scripted()) {
             const cr2::FieldScript::Camera& c = script->camera();
             float cx = c.x, cy = c.y;
-            if (c.frames > 0 && c.t < c.frames - 1) { // (the step under way; the slide stops a step short)
+            if ((c.mode == 0 || c.mode == 1) && c.frames > 0 && c.t < c.frames - 1) { // (the step under way - modes 0 and 1 only, the slide held in
+                                                                                     // the others as FldMap::Update; the slide stops a step short)
                 const float k = std::clamp(fieldClock / cr2::EventRuntime::kTick, 0.0f, 1.0f) / float(c.frames);
                 cx += (c.toX - c.fromX) * k, cy += (c.toY - c.fromY) * k;
             }

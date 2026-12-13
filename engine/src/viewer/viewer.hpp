@@ -817,7 +817,7 @@ struct Viewer {
     std::vector<std::string> ownCjkFonts; // (font/'s fonts with Japanese / Chinese / Korean: the fallbacks, first)
     int deviceLanguage();
     void setVersionUpFlags();
-    void writeSystem();
+    bool writeSystem();
     void resetForNewSession();
     void newGame();
     bool startBattle(int id, const int party[2], int area = 0);

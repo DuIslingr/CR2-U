@@ -48,6 +48,7 @@
 #include <random>
 #include <filesystem>
 #include <memory>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1566,11 +1567,18 @@ int saveExport(const char* path, const char* save, const char* out) {
         for (int k = 0; k < 5; ++k) param[k] = st.param[k];
     });
     // (written beside it, then renamed over it: a save already there kept until the new one is complete
-    // - its write and its close both checked; cr2tool goes without SDL, so not crstorage::replaceFile)
-    const std::string stage = std::string(out) + ".cr2tool-new";
-    std::FILE* f = std::fopen(stage.c_str(), "wb");
-    bool written = f && std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
-    if (f && std::fclose(f) != 0) written = false;
+    // - its write and its close both checked; cr2tool goes without SDL, so not crstorage::replaceFile. The
+    // stage made new ("x": a file of its name - the save read in, another's - neither emptied nor removed,
+    // another name tried), and only one this run made removed)
+    std::string stage;
+    std::FILE* f = nullptr;
+    for (int k = 0; k < 64 && !f; ++k) {
+        stage = std::string(out) + ".cr2tool-new" + (k ? std::to_string(k) : std::string());
+        if (!(f = std::fopen(stage.c_str(), "wbx")) && errno != EEXIST) break;
+    }
+    if (!f) return std::fprintf(stderr, "%s: can't write\n", out), 1;
+    bool written = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    if (std::fclose(f) != 0) written = false;
     std::error_code ec;
     if (written) std::filesystem::rename(stage, out, ec);
     if (!written || ec) {

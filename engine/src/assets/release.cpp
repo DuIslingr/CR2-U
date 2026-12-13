@@ -301,6 +301,8 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
         fs::path to;
     };
     std::vector<Pending> pending;
+    std::vector<fs::path> taken; // (each part in unpacked/ the first bundle's - by name - that has it: two with a base.apk
+                                 // each unpacked the one the other's start had put there, every start)
     uint64_t total = 0;
     std::error_code ec;
     for (const std::string& n : filesIn(folder)) {
@@ -309,8 +311,9 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
             const std::string base = unpackedName(e.name);
             if (base.empty()) continue;
             const fs::path to = fs::path(folder) / "unpacked" / base;
+            if (std::find(taken.begin(), taken.end(), to) != taken.end()) continue;
+            taken.push_back(to);
             if (unpackedBefore(to, e)) continue;
-            if (std::any_of(pending.begin(), pending.end(), [&](const Pending& q) { return q.to == to; })) continue;
             pending.push_back({folder + "/" + n, e, to}), total += e.size;
         }
     }
@@ -376,9 +379,14 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
 #endif
         }
         if (f) std::fclose(f);
-        if (ok) fs::rename(part, p.to, ec), ok = !ec;
 #ifdef CR2_HAVE_ZLIB
         const std::string stamp = p.to.string() + ".crc";
+        // (the stamp of what is there removed before other bytes take its place - or nothing replaced: one left
+        // there, read-only, would say the bytes it was noted for are there, and a bundle of those take these)
+        if (ok) fs::remove(stamp, ec), ok = !ec;
+#endif
+        if (ok) fs::rename(part, p.to, ec), ok = !ec;
+#ifdef CR2_HAVE_ZLIB
         if (ok) {
             if (std::FILE* s = std::fopen(stamp.c_str(), "wb")) std::fprintf(s, "%08x\n", unsigned(p.entry.crc)), std::fclose(s);
         } else {

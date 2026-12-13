@@ -421,17 +421,26 @@ Failure Image::decryptAll(const fs::path& dest, const Progress& progress) {
         if (e.directory) continue;
         if (progress) progress(done, total_, e.disk);
         // (written beside it and moved in place once every sector checked: a file it fails on is left as
-        // it was - a copy decrypted before kept, not truncated)
-        const fs::path out = dest / pathOf(e.disk), part = fs::path(out).concat(".part");
+        // it was - a copy decrypted before kept, not truncated. Written into a folder made new for it alone, not
+        // as <name>.part: the image may hold a file of that name too, which it would empty and take as its own -
+        // and no file already there, of any name, is touched)
+        const fs::path out = dest / pathOf(e.disk);
+        fs::path stage;
+        for (int k = 0; k < 64 && stage.empty(); ++k) {
+            const fs::path p = fs::path(out).concat(".cr2-stage-" + std::to_string(k));
+            if (fs::create_directory(p, ec)) stage = p;
+            else if (ec && ec != std::errc::file_exists) break;
+        }
+        if (stage.empty()) return fail(Failure::IoError, e.path + " can't be written");
+        const fs::path part = stage / "data";
         Failure f = decryptFile(e, part, done, progress);
         if (f == Failure::None) {
             fs::rename(part, out, ec);
             if (ec) f = fail(Failure::IoError, e.path + " can't be written");
         }
-        if (f != Failure::None) {
-            fs::remove(part, ec);
-            return f;
-        }
+        fs::remove(part, ec);
+        fs::remove(stage, ec); // (its own folder, emptied: nothing of another's)
+        if (f != Failure::None) return f;
         if (progress) progress(done, total_, e.disk);
     }
     return Failure::None;

@@ -255,10 +255,13 @@ def link_aliases(args):
             continue
         target, dest = os.path.join(args.out, vita + ext), os.path.join(args.out, n[:-8] + ext)
         stale = os.path.join(args.out, n[:-8] + '.crhd')
-        if ext == '.png' and os.path.exists(stale):  # (an older .crhd alias: the game reads it before the .png)
-            os.remove(stale)
+
+        def drop_stale():  # (an older .crhd alias: the game reads it before the .png - gone once the .png is there)
+            if ext == '.png' and os.path.exists(stale):
+                os.remove(stale)
         if os.path.exists(dest):
             if os.path.samefile(dest, target) or not args.force:
+                drop_stale()
                 continue
         # (made beside it, then put in its place: the old one kept until the new one is whole - a copy cut
         # short by a full disk never stands in for the picture)
@@ -270,6 +273,7 @@ def link_aliases(args):
         except OSError:
             shutil.copyfile(target, tmp)
         os.replace(tmp, dest)
+        drop_stale()  # (only now: a .png alias that couldn't be made leaves the .crhd one working)
         linked += 1
     if linked or missing:
         print(f'{linked} iOS pictures linked to their Vita upscales' + (f', {missing} without one yet' if missing else ''))

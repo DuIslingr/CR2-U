@@ -23,6 +23,7 @@ import fnmatch
 import os
 import struct
 import sys
+import tempfile
 from collections import Counter
 
 
@@ -161,6 +162,8 @@ def main(argv):
         pat = args[1] if len(args) > 1 else None
         root = os.path.realpath(out)
         bad = 0
+        mask = os.umask(0)
+        os.umask(mask)
         for n, off, size, stored in arc.files():
             if pat and not fnmatch.fnmatch(n, pat):
                 continue
@@ -178,12 +181,22 @@ def main(argv):
                 print('bad', n, e)
                 bad += 1
                 continue
-            # (decoded first, written beside it, then put in its place: a copy already there kept on a failure)
+            # (decoded first, written beside it, then put in its place: a copy already there kept on a failure. The
+            # file beside it made new, of a name of its own - not <name>.part: another entry of that name would be
+            # emptied and taken, a link of that name followed out of the folder - with the mode open() gave)
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            tmp = p + '.part'
-            with open(tmp, 'wb') as w:
-                w.write(data)
-            os.replace(tmp, p)
+            fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p), prefix='.mvgl-', suffix='.part')
+            try:
+                with os.fdopen(fd, 'wb') as w:
+                    w.write(data)
+                os.chmod(tmp, 0o666 & ~mask)
+                os.replace(tmp, p)
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
         if bad:
             return 1
     else:

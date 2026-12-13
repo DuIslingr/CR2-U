@@ -298,6 +298,15 @@ int setSettingsSelfTest() {
     auto check = [&](bool ok, const std::string& what) {
         if (!ok) ++problems, std::printf("--set FAILED: %s\n", what.c_str());
     };
+    // (run by hand without ctest's folder: a scratch profile, never the player's own settings.ini - it's overwritten)
+    if (const char* data = SDL_getenv("RECOMPLAUNCHER_DATA"); !data || !*data) {
+        std::error_code ec;
+        const std::string scratch = (std::filesystem::temp_directory_path(ec) / "cr2u-set-settings-test").u8string();
+        if (ec || !SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "RECOMPLAUNCHER_DATA", scratch.c_str(), true)) {
+            std::printf("--set: no scratch profile folder\n");
+            return 1;
+        }
+    }
     const std::string file = Viewer::savePath(Viewer::settingsFile());
     auto lineOf = [&](const std::string& key) {
         std::string found;
@@ -327,6 +336,9 @@ int setSettingsSelfTest() {
     v.settings.msaa = 8; // (a --set one changed in Options: saved now)
     v.saveSettings();
     check(lineOf("msaa") == "msaa=8" && lineOf("vsync") == "vsync=1", "a --set setting changed in Options saved (" + lineOf("msaa") + ")");
+    v.settings.msaa = 4; // (and changed back to --set's value: the player's own now, saved too)
+    v.saveSettings();
+    check(lineOf("msaa") == "msaa=4" && lineOf("vsync") == "vsync=1", "a --set setting changed back to its --set value in Options saved (" + lineOf("msaa") + ")");
     std::printf("--set: %s\n", problems ? "FAILED" : "ok");
     return problems ? 1 : 0;
 }
@@ -967,7 +979,7 @@ int main(int argc, char** argv) {
     std::string userDirArg;
     std::vector<std::string> setArgs; // --set key=value: a settings.ini setting for this run (not saved)
     bool helpArg = false;
-    int playerArgs = 0; // (how many of argv are those)
+    int playerArgs = 0; // (how many of argv are those, and the settings printPlayerHelp lists: alone they are the game too)
     // no arguments (a double-click, Android's launcher): the game, from its title screen
     if (argc <= 1) titleScreen = true;
     for (int i = 1; i < argc; ++i) {
@@ -992,10 +1004,10 @@ int main(int argc, char** argv) {
         else if (a == "--capture" && next) capture = next, ++i;
         else if (a == "--anim" && next) animName = next, ++i;
         else if (a == "--time" && next) startTime = float(std::atof(next)), ++i;
-        else if (a == "--size" && next) std::sscanf(next, "%dx%d", &width, &height), ++i;
+        else if (a == "--size" && next) std::sscanf(next, "%dx%d", &width, &height), ++i, playerArgs += 2;
         else if (a == "--yaw" && next) yaw = float(std::atof(next)), ++i;
         else if (a == "--pitch" && next) pitch = float(std::atof(next)), ++i;
-        else if (a == "--renderer" && next) renderer = next, ++i;
+        else if (a == "--renderer" && next) renderer = next, ++i, playerArgs += 2;
         else if (a == "--lights" && next) lights = next, ++i;
         else if (a == "--field" && next) fieldName = next, ++i;
         else if (a == "--at" && next) at = next, ++i;
@@ -1039,15 +1051,15 @@ int main(int argc, char** argv) {
         else if (a == "--party" && next) std::sscanf(next, "%d,%d", &battleParty[0], &battleParty[1]), ++i;
         else if (a == "--vista" && next) vista = next, ++i;
         else if (a == "--page" && next) page = float(std::atof(next)), ++i;
-        else if (a == "--font" && next) fontPath = next, ++i;
+        else if (a == "--font" && next) fontPath = next, ++i, playerArgs += 2;
         else if (a == "--tap") tapAfter = true;
-        else if (a == "--mute") mute = true;
-        else if (a == "--hd-textures") hdArg = 1;
-        else if (a == "--no-hd-textures") hdArg = 0;
-        else if (a == "--field-speed" && next) speedArg[0] = std::clamp(std::atoi(next), 1, 5), ++i;
-        else if (a == "--smooth-models" && next) smoothArg = std::atoi(next) == 2 || std::atoi(next) == 3 ? std::atoi(next) : 0, ++i;
-        else if (a == "--hd-models") hdModelsArg = true;
-        else if (a == "--battle-speed" && next) speedArg[1] = std::clamp(std::atoi(next), 1, 5), ++i;
+        else if (a == "--mute") mute = true, ++playerArgs;
+        else if (a == "--hd-textures") hdArg = 1, ++playerArgs;
+        else if (a == "--no-hd-textures") hdArg = 0, ++playerArgs;
+        else if (a == "--field-speed" && next) speedArg[0] = std::clamp(std::atoi(next), 1, 5), ++i, playerArgs += 2;
+        else if (a == "--smooth-models" && next) smoothArg = std::atoi(next) == 2 || std::atoi(next) == 3 ? std::atoi(next) : 0, ++i, playerArgs += 2;
+        else if (a == "--hd-models") hdModelsArg = true, ++playerArgs;
+        else if (a == "--battle-speed" && next) speedArg[1] = std::clamp(std::atoi(next), 1, 5), ++i, playerArgs += 2;
         else if (a == "--export-textures") {
             exportTextures = true;
             if (next && next[0] != '-') exportDir = next, ++i;
@@ -1067,14 +1079,14 @@ int main(int argc, char** argv) {
         else if (a == "--continue") continueSave = true; // (--play from the save the field's Save wrote)
         else if (a == "--game-save" && next) gameSavePath = next, ++i; // (--play from the game's own game.dat / cont.dat)
         else if (a == "--title") titleScreen = true;
-        else if (a == "--resolution" && next) std::sscanf(next, "%dx%d", &resW, &resH), ++i;
-        else if (a == "--upscaler" && next) upscaler = next, ++i;
-        else if (a == "--quality" && next) quality = next, ++i;
-        else if (a == "--fps" && next) fps = std::clamp(std::atoi(next), 0, 1000), ++i;
+        else if (a == "--resolution" && next) std::sscanf(next, "%dx%d", &resW, &resH), ++i, playerArgs += 2;
+        else if (a == "--upscaler" && next) upscaler = next, ++i, playerArgs += 2;
+        else if (a == "--quality" && next) quality = next, ++i, playerArgs += 2;
+        else if (a == "--fps" && next) fps = std::clamp(std::atoi(next), 0, 1000), ++i, playerArgs += 2;
         else if (a == "--run" && next) runSeconds = float(std::atof(next)), ++i;
-        else if (a == "--sharpness" && next) sharpness = std::clamp(float(std::atof(next)), 0.0f, 1.0f), ++i;
-        else if (a == "--translation" && next) translationArg = next, ++i; // (a fan translation's folder, not translation/'s: #11)
-        else if (a == "--fan-text") fanTextArg = true; // (the game in it: tests, captures)
+        else if (a == "--sharpness" && next) sharpness = std::clamp(float(std::atof(next)), 0.0f, 1.0f), ++i, playerArgs += 2;
+        else if (a == "--translation" && next) translationArg = next, ++i, playerArgs += 2; // (a fan translation's folder, not translation/'s: #11)
+        else if (a == "--fan-text") fanTextArg = true, ++playerArgs; // (the game in it: tests, captures)
     }
     if (helpArg) return printPlayerHelp(), 0;
     if (argc > 1 && playerArgs == argc - 1) titleScreen = true; // (a launcher's flags alone: still the game)
@@ -1085,6 +1097,7 @@ int main(int argc, char** argv) {
         startUiText();
         const std::vector<std::string> places = dataPlaces();
         auto haveCopy = [&] { // (an .xapk / .apks copied in: unpacked here, not on the first start)
+            std::vector<std::string> failed; // (one that can't be unpacked: not ready - an older copy there isn't the one asked for)
             for (const std::string& place : places)
                 cr2::unpackAndroidBundles(place + "android", [](const std::string& what, double f) {
                     static Uint64 last = 0;
@@ -1092,8 +1105,9 @@ int main(int argc, char** argv) {
                     last = SDL_GetTicks();
                     std::printf("progress %.3f Unpacking %s\n", std::clamp(f, 0.0, 1.0), what.c_str());
                     std::fflush(stdout);
-                });
-            return !cr2::resolveArchive(cr2::defaultArchive(places)).empty();
+                }, &failed);
+            for (const std::string& f : failed) std::printf("%s could not be unpacked (is there room? about 1 GB for the OBB)\n", f.c_str());
+            return failed.empty() && !cr2::resolveArchive(cr2::defaultArchive(places)).empty();
         };
         return cr2::runPrepare(cr2SetupGame(), gameArg, places.empty() ? Viewer::profileFolder() : places.front(), Viewer::profileFolder(), haveCopy);
     }
@@ -1127,6 +1141,10 @@ int main(int argc, char** argv) {
         }
     }
 #endif
+    // (--time / --run: a day at most - their float clocks, stepping 1/60 s, stop advancing past 2^18 s; inf and nan never end, and
+    // a capture's frame count from them would overflow an int)
+    for (const auto& [name, seconds] : {std::pair<const char*, float>{"--time", startTime}, {"--run", runSeconds}})
+        if (!(seconds >= 0 && seconds <= 86400)) return std::fprintf(stderr, "%s: 0 up to 86400 seconds\n", name), 2;
     if (resW || resH) {
         if (resW < 320 || resH < 180 || resW > kMaxResW || resH > kMaxResH)
             return std::fprintf(stderr, "--resolution: 320x180 up to %dx%d\n", kMaxResW, kMaxResH), 2;
@@ -1165,6 +1183,7 @@ int main(int argc, char** argv) {
         const bool bundle = std::filesystem::is_regular_file(data, ec) &&
                             (low.size() > 5 && (low.compare(low.size() - 5, 5, ".xapk") == 0 || low.compare(low.size() - 5, 5, ".apks") == 0 || low.compare(low.size() - 4, 4, ".zip") == 0));
         if (bundle) data = std::filesystem::path(data).parent_path().string();
+        if (bundle && data.empty()) data = "."; // (a bare copy.xapk: the working directory it lies in, not the default search)
         if (std::filesystem::is_directory(data, ec)) unbundle(data);
     }
     std::vector<std::string> searched; // (where a copy was looked for: the message if none)
@@ -1741,6 +1760,7 @@ int main(int argc, char** argv) {
         v.ex.on = true, v.ex.dir = exploreDir;
         if (const char* st = SDL_getenv("CR2_EXPLORE_STUCK")) v.exploreStuckSeconds = std::atof(st);
         v.ex.log = std::fopen((exploreDir + "timeline.txt").c_str(), "wb");
+        if (!v.ex.log) SDL_Log("--explore: %stimeline.txt can't be written - not explored", exploreDir.c_str()); // (a file's name, a read-only folder: failed, not 0)
         for (size_t p = 0; p < choicesArg.size();) {
             const size_t c = std::min(choicesArg.find(',', p), choicesArg.size());
             v.ex.choices.push_back(choicesArg.substr(p, c - p));
@@ -1752,7 +1772,7 @@ int main(int argc, char** argv) {
         v.pageSeconds = pageGiven ? page : 1.0f;
         int w = 0, h = 0;
         frameSize(w, h);
-        for (long n = 0; !v.ex.done && v.ex.clock < double(exploreHours) * 3600.0; ++n) {
+        for (long n = 0; v.ex.log && !v.ex.done && v.ex.clock < double(exploreHours) * 3600.0; ++n) {
             float sx, sy;
             v.exploreStep(sx, sy);
             v.advance(1.0f / 60.0f, sx, sy, true);
@@ -1777,8 +1797,8 @@ int main(int argc, char** argv) {
             }
         }
         v.exploreLog(v.ex.done ? "explore: stopped" : "explore: the time's up");
+        code = v.ex.log ? 0 : 1;
         if (v.ex.log) std::fclose(v.ex.log);
-        code = 0;
     } else if (!capture.empty()) { // one frame to a file
         int w = 0, h = 0;
         frameSize(w, h);
@@ -2004,9 +2024,10 @@ int main(int argc, char** argv) {
                 else if (e.type == SDL_EVENT_KEY_DOWN) {
                     // (Android's Back: the menus' back, as Backspace)
                     const SDL_Keycode k = e.key.key == SDLK_AC_BACK ? SDLK_BACKSPACE : e.key.key;
-                    // F11 / Alt+Enter: windowed <-> fullscreen (Options' Display, saved; a held key's repeats ignored)
-                    if ((k == SDLK_F11 || ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && (e.key.mod & SDL_KMOD_ALT))) && !e.key.repeat) {
-                        v.toggleFullscreen();
+                    // F11 / Alt+Enter: windowed <-> fullscreen (Options' Display, saved; a held key's repeats ignored - and
+                    // eaten: not a plain Return to a menu's Yes)
+                    if (k == SDLK_F11 || ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && (e.key.mod & SDL_KMOD_ALT))) {
+                        if (!e.key.repeat) v.toggleFullscreen();
                         continue;
                     }
                     if (k == SDLK_ESCAPE) running = false;
@@ -2168,7 +2189,8 @@ int main(int argc, char** argv) {
             if (const Uint64 period = v.settings.fps > 0 ? Uint64(1000000000) / Uint64(v.settings.fps) : 0) {
                 const Uint64 t = SDL_GetTicksNS();
                 if (t < nextFrame) SDL_DelayPrecise(nextFrame - t);
-                nextFrame = std::max(nextFrame + period, SDL_GetTicksNS() - period); // (no catching up after a stall)
+                const Uint64 after = SDL_GetTicksNS(); // (no catching up after a stall; not below 0 in the first period: it wrapped)
+                nextFrame = std::max(nextFrame + period, after > period ? after - period : 0);
             }
             const Uint64 now = SDL_GetTicksNS();
             const float dt = frameClock.step();
@@ -2303,7 +2325,8 @@ int main(int argc, char** argv) {
                 if (!padShot.empty()) { // (CR2_PAD_SCRIPT's shot=)
                     std::vector<uint8_t> px;
                     int pw = 0, ph = 0;
-                    if (dev->readPixels(px, pw, ph)) saveBmp(padShot.c_str(), px, pw, ph), SDL_Log("test controller: saved %s", padShot.c_str());
+                    const bool saved = dev->readPixels(px, pw, ph) && saveBmp(padShot.c_str(), px, pw, ph);
+                    SDL_Log("test controller: %s %s", saved ? "saved" : "could not save", padShot.c_str());
                     padShot.clear();
                 }
                 if (quitAt >= 0 && v.battleMode && v.battleClock >= quitAt) SDL_Log("window: closed at battle %.2f s", v.battleClock), running = false;

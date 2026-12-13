@@ -4,6 +4,8 @@
 #include "platform/atomic_file.hpp"
 #include "script/gamesave.hpp"
 
+#include <cerrno>
+
 namespace cr2_viewer {
 
 // The events' runtime the screen shows: the vista's, else the field's
@@ -74,8 +76,10 @@ void Viewer::updateCredits(float dt) {
         cr2::GameState::Next& n = game.next;
         const std::string pp = n.popPoint;
         n.popPoint.clear(), n.fieldMode = -1;
-        if (!pp.empty()) enterMap(pp.substr(0, 5), pp, "credit"); // (FldMain::Init mode 4: CallEvent("credit"))
-        else enterMap(returnMap, "", "credit");
+        // (FldMain::Init mode 4: CallEvent("credit")) - its map won't load (a damaged copy): the field before the vista (returnMap) instead
+        if (!pp.empty() && enterMap(pp.substr(0, 5), pp, "credit")) return;
+        if (!pp.empty()) SDL_Log("play: %s won't load after the credits - back to %s", pp.c_str(), returnMap.c_str());
+        if (!enterMap(returnMap, "", "credit")) SDL_Log("play: %s won't load either - the field left as it was", returnMap.c_str());
     }
 }
 void Viewer::drawCredits() {
@@ -314,7 +318,10 @@ float Viewer::eventLead() const { return battleMode && battleScript ? battleScri
 void Viewer::updateEvent(float dt) {
     if (event && !event->mapAnimPaused) vistaMapTime += dt;
     eventClock = std::min(eventClock + dt, 0.25f);
-    for (; eventClock >= cr2::EventRuntime::kTick && eventMode; eventClock -= cr2::EventRuntime::kTick) stepEvent();
+    while (eventClock >= cr2::EventRuntime::kTick && eventMode) { // (the tick spent first: a vista it chains to starts its own clock at 0, not one under)
+        eventClock -= cr2::EventRuntime::kTick;
+        stepEvent();
+    }
 }
 
 // the models where the scene has them, playing what the script chose (ChangeAnimator: their
@@ -585,7 +592,8 @@ void Viewer::drawWindow(WindowLayout& wl, bool showsMessage, int w, int h) {
     const float k = std::min(float(w) / 0.96f, float(h) / 0.64f);
     const int px = int(k + 0.5f);
     std::string key = std::to_string(ev->messageWindow()) + "\n" + speaker + "\n" + std::to_string(ev->page()) + "\n";
-    for (const cr2::TextLine& ln : ev->message().pages[size_t(ev->page())].lines) key += ln.text + "\n";
+    for (const cr2::TextLine& ln : ev->message().pages[size_t(ev->page())].lines) // (its colour and slot too: they're drawn from it)
+        key += std::to_string(ln.colour) + (ln.centred ? "c " : " ") + ln.text + "\n";
     if (key != shownText || px != shownPx) {
         for (TextQuad& q : textQuads) dev->destroy(q.tex);
         textQuads.clear();
@@ -913,8 +921,18 @@ void Viewer::titleAnswer(bool yes) {
         if (yes) t.action = 4, t.stage = 8, t.ask = 0, t.doneAt = uiClock + 1.25f;
         else titleAsk(103);
     } else if (ask == 107) {
-        if (yes) t.action = 2, t.stage = 8, t.ask = 108, t.doneAt = uiClock + 2.0f; // ("Load complete." a second, then the fade)
-        else toPanel();
+        if (yes) { // ("Load complete." a second, then the fade - once the save is read: one that can't be, said at once, not after it)
+            std::string text;
+            if (std::FILE* f = std::fopen(savePath("save1.txt").c_str(), "rb")) {
+                char buf[4096];
+                for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
+                std::fclose(f);
+            }
+            cr2::GameState check;
+            std::map<std::string, std::string> extra;
+            if (!check.load(text, &extra)) return titleLoadFailed();
+            t.action = 2, t.stage = 8, t.ask = 108, t.doneAt = uiClock + 2.0f;
+        } else toPanel();
     }
 }
 void Viewer::titleToken(const std::string& tok) {
@@ -1230,19 +1248,24 @@ void Viewer::drawTitle() {
 }
 bool Viewer::titleOptions() const { return titleMenu.stage == 9; }
 void Viewer::resetData() {
+    bool kept = false; // (a file that could be neither moved aside nor removed: the reset told as partial)
     for (const char* file : {"save1.txt", "cont.txt", "system.txt"}) { // (CR2-U keeps the last as <file>.bak)
         const std::string path = savePath(file), bak = path + ".bak";
-        if (!saveExists(file) && std::strcmp(file, "system.txt") != 0) continue;
+        std::FILE* there = std::fopen(path.c_str(), "rb");
+        if (there) std::fclose(there);
+        if (!there || (!saveExists(file) && std::strcmp(file, "system.txt") != 0)) continue; // (none: an earlier backup left as it is)
         std::remove(bak.c_str());
-        std::rename(path.c_str(), bak.c_str());
+        if (std::rename(path.c_str(), bak.c_str()) != 0 && std::remove(path.c_str()) != 0)
+            kept = true, SDL_Log("options: %s could be neither kept as %s nor removed", path.c_str(), bak.c_str());
     }
+    if (kept) titleMenu.notice = "Some of the game data could not be reset.\nIts files have been kept.";
     systemRead = true, systemFound = false, systemFlags.clear();
     std::fill(std::begin(systemOptions), std::end(systemOptions), -1);
     optionLanguage = deviceLanguage(), optionQuality = 0; // (Cr3OptionData::Init: the volumes full, the language the device's)
     std::fill(std::begin(optionVolume), std::end(optionVolume), 100);
     game = cr2::GameState();
     setVersionUpFlags(); // (Cr3UtilInitWork(false) keeps 201 and 202)
-    SDL_Log("options: the game data reset");
+    SDL_Log("options: the game data reset%s", kept ? " (partly)" : "");
 }
 // OptionMenu::TouchSimpleRelease: the seat's tap areas 1 Title Screen, 2 Manual, 3 / 4 the
 // quality back / on (circle 98 on), 5 / 6 the language back / on (circle 99 on); the question's
@@ -1319,8 +1342,11 @@ void Viewer::openManual() {
         // (a record: a title per language - the Vita's 7, the others' 8 -, its flag, its id)
         const size_t langs = messageLanguages(d, 8), stride = 4 * langs + 8;
         const size_t lang = size_t(std::clamp(optionLanguage, 0, 7)) < langs ? size_t(std::clamp(optionLanguage, 0, 7)) : 1;
-        for (uint32_t k = 0, n = u32(8); k < n; ++k) {
-            const size_t r = records + size_t(k) * stride;
+        // (no more than the whole records between the two offsets, in the file: a count past them - a damaged copy - read zeros as
+        // entries, up to four billion of them)
+        const size_t whole = records <= strings && strings <= d.size() ? (strings - records) / stride : 0;
+        for (size_t k = 0, n = std::min<size_t>(u32(8), whole); k < n; ++k) {
+            const size_t r = records + k * stride;
             const int flag = int(u32(r + 4 * langs));
             if (flag != 0 && !game.flag(flag)) continue; // (Cr3UtilFlagCheck)
             ManualEntry e;
@@ -1574,8 +1600,13 @@ bool folderThere(const std::string& p) {
 bool writableFolder(const std::string& dir) {
     const bool was = folderThere(dir);
     if (!was && !SDL_CreateDirectory(dir.c_str())) return false;
-    const std::string probe = dir + ".cr2u-write-test";
-    std::FILE* f = std::fopen(probe.c_str(), "wb");
+    // (made new - "x": a file of that name already there is neither emptied nor removed; another name tried)
+    std::string probe;
+    std::FILE* f = nullptr;
+    for (int k = 0; k < 8 && !f; ++k) {
+        probe = dir + ".cr2u-write-test" + (k ? std::to_string(k) : std::string());
+        if (!(f = std::fopen(probe.c_str(), "wbx")) && errno != EEXIST) break;
+    }
     if (f) std::fclose(f), std::remove(probe.c_str());
     if (!f && !was) SDL_RemovePath(dir.c_str());
     return f != nullptr;

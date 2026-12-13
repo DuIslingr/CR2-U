@@ -99,9 +99,10 @@ int runPrepare(const SetupGame& game, const std::string& copy, const std::string
 std::function<void(const std::string&, double)> progressWindow(const SetupGame& game, const std::string& what);
 
 // An .ipa's Payload/<name>.app unpacked into `folder` (<folder>/<name>.app/); its path in `app`.
-// `progress` (0 .. 1) as it goes
+// `progress` (0 .. 1) as it goes. `usable` (the game's iosOk): asked of the unpacked app before it
+// replaces an earlier one of the same name - false: nothing replaced, `error` empty
 bool unpackIpa(const std::string& ipa, const std::string& folder, std::string& app, std::string* error,
-               const std::function<void(double)>& progress = {});
+               const std::function<void(double)>& progress = {}, const std::function<bool(const std::string&)>& usable = {});
 
 // The game's folder from a Vita3K folder (its own, or the pref path its config.yml names: ux0/app/<id>),
 // ux0, the app folder, the game's folder itself or the trilogy's; "" none

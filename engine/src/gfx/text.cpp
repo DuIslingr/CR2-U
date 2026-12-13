@@ -195,6 +195,17 @@ bool TextRasterizer::fullWidthCyrillic(void* face) const {
     return wide;
 }
 
+// A rendered glyph's coverage at (x, y): 8-bit grey, or 1-bit mono - a font's embedded bitmap strike
+// (FT_LOAD_DEFAULT takes one where the size has it) is left mono by FT_Render_Glyph, its rows packed 8
+// pixels a byte; read a byte a pixel, the rows ran past their pitch and the last past the buffer.
+// Other modes (colour emoji's BGRA) none. A negative pitch: the rows bottom-up.
+static uint8_t coverage(const FT_Bitmap& b, unsigned x, unsigned y) {
+    const size_t pitch = size_t(std::abs(b.pitch)), row = (b.pitch < 0 ? size_t(b.rows - 1 - y) : size_t(y)) * pitch;
+    if (b.pixel_mode == FT_PIXEL_MODE_GRAY) return b.buffer[row + x];
+    if (b.pixel_mode == FT_PIXEL_MODE_MONO) return (b.buffer[row + x / 8] >> (7 - x % 8)) & 1 ? 255 : 0;
+    return 0;
+}
+
 Image TextRasterizer::render(const std::string& utf8, int sizePx, int& width, int& height, std::vector<float>* penX, int border) {
     Image img;
     width = height = 0;
@@ -273,7 +284,7 @@ Image TextRasterizer::render(const std::string& utf8, int sizePx, int& width, in
                             const int px = ox + int(x), py = oy + int(y);
                             if (px < 0 || py < 0 || px >= width || py >= height) continue;
                             uint8_t& a = shadow[size_t(py) * size_t(width) + size_t(px)];
-                            a = std::max<uint8_t>(a, b.buffer[size_t(y) * size_t(std::abs(b.pitch)) + x]);
+                            a = std::max<uint8_t>(a, coverage(b, x, y));
                         }
                 }
                 FT_Done_Glyph(g);
@@ -292,7 +303,7 @@ Image TextRasterizer::render(const std::string& utf8, int sizePx, int& width, in
                 const int px = ox + int(x), py = oy + int(y);
                 if (px < 0 || py < 0 || px >= width || py >= height) continue;
                 uint8_t* q = &img.rgba[(size_t(py) * size_t(width) + size_t(px)) * 4];
-                const uint8_t c = b.buffer[size_t(y) * size_t(std::abs(b.pitch)) + x];
+                const uint8_t c = coverage(b, x, y);
                 if (border > 0 && c) q[0] = q[1] = q[2] = std::max(q[0], c); // (over the shadow: grey by its coverage)
                 q[3] = std::max(q[3], c);
             }
@@ -321,8 +332,9 @@ bool TextRasterizer::addFallback(const std::string& path, std::string* error, in
 int TextRasterizer::covers(const std::string&, const std::string&) { return -1; }
 bool TextRasterizer::drawsAll(const std::string&) const { return false; }
 bool TextRasterizer::appleFont(const std::string&, std::string&, int&) { return false; }
-Image TextRasterizer::render(const std::string&, int, int& width, int& height, std::vector<float>*, int) {
+Image TextRasterizer::render(const std::string&, int, int& width, int& height, std::vector<float>* penX, int) {
     width = height = 0;
+    if (penX) penX->clear(); // (as the FreeType one: no stale positions from an earlier text)
     return Image();
 }
 
@@ -331,10 +343,14 @@ Image TextRasterizer::render(const std::string&, int, int& width, int& height, s
 std::string TextRasterizer::firstFont(const std::vector<std::string>& candidates) {
     for (const std::string& c : candidates) {
         if (c.empty()) continue;
+#ifdef CR2_HAVE_FREETYPE
+        if (covers(c, "") == 1) return c; // (one FreeType opens - a file that's there but isn't a font: the next)
+#else
         if (std::FILE* f = std::fopen(c.c_str(), "rb")) {
             std::fclose(f);
             return c;
         }
+#endif
     }
     return {};
 }
@@ -430,7 +446,10 @@ std::vector<std::string> TextRasterizer::androidFonts(const std::string& root) {
     for (const char* d : kDirs) {
         std::error_code ec;
         std::vector<std::string> names;
-        for (const auto& entry : fs::directory_iterator(fs::u8path(root + d), ec)) names.push_back(entry.path().filename().u8string());
+        for (const auto& entry : fs::directory_iterator(fs::u8path(root + d), ec)) {
+            const auto u = entry.path().filename().u8string(); // (UTF-8: std::string, or C++20's std::u8string)
+            names.emplace_back(u.begin(), u.end());
+        }
         std::sort(names.begin(), names.end());
         for (const std::string& name : names) {
             std::string lower = name;

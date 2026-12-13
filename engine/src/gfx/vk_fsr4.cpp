@@ -73,16 +73,21 @@ void Fsr4::setSearchDirs(std::vector<std::string> dirs) { searchDirs() = std::mo
 std::string Fsr4::found() {
     if (!kPlatform) return {};
     std::error_code ec;
+    // (the first folder with every file - the library, the SDK's two DLLs, the driver's - else the first
+    // with the library and the loader alone: init then says which part is missing. An incomplete folder
+    // earlier in the order no longer hides a complete one after it.)
+    std::string partial;
     for (const std::string& d : searchDirs()) {
         if (d.empty()) continue;
         const std::filesystem::path dir = d;
-        if (std::filesystem::exists(dir / kLibrary, ec) && std::filesystem::exists(dir / "amd_fidelityfx_loader_vk.dll", ec)) {
-            std::string s = dir.string();
-            if (s.back() != '/' && s.back() != '\\') s += '/';
-            return s;
-        }
+        auto has = [&](const char* name) { return std::filesystem::exists(dir / name, ec); };
+        if (!has(kLibrary) || !has("amd_fidelityfx_loader_vk.dll")) continue;
+        std::string s = dir.string();
+        if (s.back() != '/' && s.back() != '\\') s += '/';
+        if (has("amd_fidelityfx_upscaler_vk.dll") && has("amdvkffx64.dll")) return s;
+        if (partial.empty()) partial = s;
     }
-    return {};
+    return partial;
 }
 
 void Fsr4::deviceRequirements(VkPhysicalDevice gpu, std::vector<const char*>& ext, VkPhysicalDeviceFeatures2& f2,
@@ -188,7 +193,7 @@ bool Fsr4::init(VkInstance, VkPhysicalDevice gpu, VkDevice device) {
     return true;
 }
 
-bool Fsr4::createContext(int renderW, int renderH, int outW, int outH) {
+bool Fsr4::createContext(int renderW, int renderH, int outW, int outH, bool sizeOnly) {
     auto* fn = static_cast<Functions*>(fn_);
     ffxCreateContextDescUpscaleVersion version{};
     version.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE_VERSION;
@@ -208,9 +213,10 @@ bool Fsr4::createContext(int renderW, int renderH, int outW, int outH) {
     ffxContext ctx = nullptr;
     const ffxReturnCode_t r = fn->createContext(&ctx, &up.header, nullptr);
     if (r != FFX_API_RETURN_OK || !ctx) {
-        problem_ = "FSR 4 couldn't start (code " + std::to_string(r) + ") at " + std::to_string(renderW) + "x" + std::to_string(renderH) + " -> " +
-                   std::to_string(outW) + "x" + std::to_string(outH);
-        SDL_Log("%s", problem_.c_str());
+        const std::string why = "FSR 4 couldn't start (code " + std::to_string(r) + ") at " + std::to_string(renderW) + "x" +
+                                std::to_string(renderH) + " -> " + std::to_string(outW) + "x" + std::to_string(outH);
+        if (!sizeOnly) problem_ = why;
+        SDL_Log("%s", why.c_str());
         return false;
     }
     context_ = ctx;
@@ -234,12 +240,17 @@ void Fsr4::shutdown() {
 
 bool Fsr4::evaluate(VkCommandBuffer cmd, const Fsr4Inputs& in) {
     if (!problem_.empty() || !fn_) return false;
+    if (in.renderW == failedRenderW_ && in.renderH == failedRenderH_ && in.outW == failedOutW_ && in.outH == failedOutH_)
+        return false; // (refused at these sizes: the caller's blit, without asking again each frame)
     if (!context_ || ctxRenderW_ != in.renderW || ctxRenderH_ != in.renderH || ctxOutW_ != in.outW || ctxOutH_ != in.outH) {
         if (context_) {
             vkDeviceWaitIdle(device_);
             destroyContext();
         }
-        if (!createContext(in.renderW, in.renderH, in.outW, in.outH)) return false;
+        if (!createContext(in.renderW, in.renderH, in.outW, in.outH, true)) {
+            failedRenderW_ = in.renderW, failedRenderH_ = in.renderH, failedOutW_ = in.outW, failedOutH_ = in.outH;
+            return false;
+        }
     }
     auto resource = [](const Fsr4Image& im, int w, int h, uint32_t state) {
         FfxApiResourceDescription d{};

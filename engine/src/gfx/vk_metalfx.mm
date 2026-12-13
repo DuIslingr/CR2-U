@@ -12,6 +12,11 @@ namespace cr2 {
 namespace {
 VkExportMetalObjectCreateInfoEXT gTextureExport{VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECT_CREATE_INFO_EXT, nullptr,
                                                 VK_EXPORT_METAL_OBJECT_TYPE_METAL_TEXTURE_BIT_EXT};
+// (the device and queue init exports: VK_EXT_metal_objects asks for them declared at instance creation)
+VkExportMetalObjectCreateInfoEXT gQueueExport{VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECT_CREATE_INFO_EXT, nullptr,
+                                              VK_EXPORT_METAL_OBJECT_TYPE_METAL_COMMAND_QUEUE_BIT_EXT};
+VkExportMetalObjectCreateInfoEXT gDeviceExport{VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECT_CREATE_INFO_EXT, &gQueueExport,
+                                               VK_EXPORT_METAL_OBJECT_TYPE_METAL_DEVICE_BIT_EXT};
 } // namespace
 
 struct MetalFx::Impl {
@@ -22,6 +27,9 @@ struct MetalFx::Impl {
     id scaler = nil; // id<MTLFXTemporalScaler> (macOS 13)
     int rw = 0, rh = 0, ow = 0, oh = 0;
     MTLPixelFormat cf = MTLPixelFormatInvalid, df = MTLPixelFormatInvalid, mf = MTLPixelFormatInvalid, of = MTLPixelFormatInvalid;
+    // (the sizes and formats a scaler was refused for: the blit for them alone, tried again once they change)
+    int failRw = 0, failRh = 0, failOw = 0, failOh = 0;
+    MTLPixelFormat failCf = MTLPixelFormatInvalid, failDf = MTLPixelFormatInvalid, failMf = MTLPixelFormatInvalid, failOf = MTLPixelFormatInvalid;
     std::string problem = "not started";
 
     id<MTLTexture> texture(VkImage image) const {
@@ -48,6 +56,7 @@ void MetalFx::deviceExtensions(VkPhysicalDevice gpu, std::vector<const char*>& o
 }
 
 const void* MetalFx::imageExportInfo() { return &gTextureExport; }
+const void* MetalFx::instanceExportInfo() { return &gDeviceExport; }
 
 bool MetalFx::init(VkInstance instance, VkDevice device, VkQueue queue) {
     Impl& m = *impl_;
@@ -92,6 +101,10 @@ bool MetalFx::encode(const MetalFxInputs& in) {
             bool reset = in.reset;
             if (!m.scaler || m.rw != in.renderW || m.rh != in.renderH || m.ow != in.outW || m.oh != in.outH ||
                 m.cf != color.pixelFormat || m.df != depth.pixelFormat || m.mf != motion.pixelFormat || m.of != out.pixelFormat) {
+                if (m.failRw == in.renderW && m.failRh == in.renderH && m.failOw == in.outW && m.failOh == in.outH &&
+                    m.failCf == color.pixelFormat && m.failDf == depth.pixelFormat && m.failMf == motion.pixelFormat &&
+                    m.failOf == out.pixelFormat)
+                    return false; // (refused before as it is now)
                 MTLFXTemporalScalerDescriptor* d = [MTLFXTemporalScalerDescriptor new];
                 d.colorTextureFormat = color.pixelFormat;
                 d.depthTextureFormat = depth.pixelFormat;
@@ -103,7 +116,12 @@ bool MetalFx::encode(const MetalFxInputs& in) {
                 d.outputHeight = NSUInteger(in.outH);
                 d.autoExposureEnabled = NO;
                 m.scaler = [d newTemporalScalerWithDevice:m.mtlDevice];
-                if (!m.scaler) return m.problem = "MetalFX could not make its scaler", false;
+                if (!m.scaler) { // (this configuration alone: problem would rule MetalFX out for good)
+                    m.failRw = in.renderW, m.failRh = in.renderH, m.failOw = in.outW, m.failOh = in.outH;
+                    m.failCf = color.pixelFormat, m.failDf = depth.pixelFormat, m.failMf = motion.pixelFormat, m.failOf = out.pixelFormat;
+                    NSLog(@"MetalFX could not make its scaler (%dx%d -> %dx%d)", in.renderW, in.renderH, in.outW, in.outH);
+                    return false;
+                }
                 m.rw = in.renderW, m.rh = in.renderH, m.ow = in.outW, m.oh = in.outH;
                 m.cf = color.pixelFormat, m.df = depth.pixelFormat, m.mf = motion.pixelFormat, m.of = out.pixelFormat;
                 reset = true;

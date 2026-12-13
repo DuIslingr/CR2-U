@@ -336,14 +336,16 @@ bool Fsr3::createImage(Image& img, VkFormat format, int w, int h, int mips, bool
             break;
         }
     if (ai.memoryTypeIndex == UINT32_MAX || vkAllocateMemory(device_, &ai, nullptr, &img.memory) != VK_SUCCESS) return false;
-    vkBindImageMemory(device_, img.image, img.memory, 0);
+    if (vkBindImageMemory(device_, img.image, img.memory, 0) != VK_SUCCESS) return false; // (resize: plain frames)
     VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     vi.image = img.image;
     vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
     vi.format = format;
     vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, uint32_t(img.mipCount), 0, 1};
     if (vkCreateImageView(device_, &vi, nullptr, &img.view) != VK_SUCCESS) return false;
-    if (img.mipCount > 1)
+    // (the full chain's - SPD's - even when it is one level, at a tiny render size: its six storage
+    // bindings must name a view, mip 0 standing in for them all then)
+    if (mips == 0)
         for (int m = 0; m < 6; ++m) { // SPD writes mips 0..5 (the last real mip stands in past the end)
             vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, uint32_t(std::min(m, img.mipCount - 1)), 1, 0, 1};
             if (vkCreateImageView(device_, &vi, nullptr, &img.mips[size_t(m)]) != VK_SUCCESS) return false;

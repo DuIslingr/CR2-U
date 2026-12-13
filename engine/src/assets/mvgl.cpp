@@ -15,6 +15,25 @@ void fail(std::string* error, const std::string& what) {
     if (error) *error = what;
 }
 
+// 64-bit positions (Windows' long is 32 bits), as release.cpp's
+bool seekTo(std::FILE* f, uint64_t at) {
+#ifdef _WIN32
+    return _fseeki64(f, int64_t(at), SEEK_SET) == 0;
+#else
+    return fseeko(f, off_t(at), SEEK_SET) == 0;
+#endif
+}
+uint64_t sizeOf(std::FILE* f) {
+#ifdef _WIN32
+    if (_fseeki64(f, 0, SEEK_END) != 0) return 0;
+    const int64_t n = _ftelli64(f);
+#else
+    if (fseeko(f, 0, SEEK_END) != 0) return 0;
+    const int64_t n = int64_t(ftello(f));
+#endif
+    return n < 0 ? 0 : uint64_t(n);
+}
+
 } // namespace
 
 bool undoboz(const uint8_t* in, size_t inSize, std::vector<uint8_t>& out) {
@@ -56,7 +75,7 @@ bool undoboz(const uint8_t* in, size_t inSize, std::vector<uint8_t>& out) {
             const size_t back = (w & m.mask) >> m.offShift; // from the output's end (no - 1)
             const size_t length = ((w >> m.lenShift) & m.lenMask) + 3;
             p += m.bytes;
-            if (p > inSize || back > out.size()) return false;
+            if (p > inSize || back == 0 || back > out.size()) return false; // (0: no byte to copy from)
             const size_t src = out.size() - back;
             for (size_t k = 0; k < length; ++k) out.push_back(out[src + k]); // (may overlap itself)
         }
@@ -74,6 +93,7 @@ void MvglArchive::close() {
     entries_.clear();
     byName_.clear();
     path_.clear();
+    size_ = 0;
 }
 
 std::string MvglArchive::key(const std::string& name) {
@@ -92,7 +112,13 @@ bool MvglArchive::open(const std::string& path, std::string* error) {
         return fail(error, path + ": not an MDB1 archive"), false;
     }
     const uint32_t trees = le16(h + 4), names = le16(h + 6), datas = le32(h + 8), dataStart = le32(h + 12);
-    std::vector<uint8_t> t(size_t(trees) * 8 + size_t(names) * 64 + size_t(datas) * 12);
+    // (the table checked against the file before it is allocated: the header's count can say 48 GB)
+    const uint64_t size = sizeOf(f), table = uint64_t(trees) * 8 + uint64_t(names) * 64 + uint64_t(datas) * 12;
+    if (size < sizeof h || table > size - sizeof h || !seekTo(f, sizeof h)) {
+        std::fclose(f);
+        return fail(error, path + ": truncated table"), false;
+    }
+    std::vector<uint8_t> t(static_cast<size_t>(table));
     if (std::fread(t.data(), 1, t.size(), f) != t.size()) {
         std::fclose(f);
         return fail(error, path + ": truncated table"), false;
@@ -116,6 +142,7 @@ bool MvglArchive::open(const std::string& path, std::string* error) {
         entries_.push_back(std::move(en));
     }
     file_ = f;
+    size_ = size;
     path_ = path;
     return true;
 }
@@ -127,8 +154,9 @@ const MvglArchive::Entry* MvglArchive::find(const std::string& name) const {
 
 bool MvglArchive::read(const Entry& e, std::vector<uint8_t>& out, std::string* error) const {
     if (!file_) return fail(error, "no archive"), false;
+    if (e.offset > size_ || e.stored > size_ - e.offset) return fail(error, e.name + ": outside the archive"), false;
     std::vector<uint8_t> raw(e.stored);
-    if (std::fseek(file_, long(e.offset), SEEK_SET) != 0 || std::fread(raw.data(), 1, raw.size(), file_) != raw.size())
+    if (!seekTo(file_, e.offset) || std::fread(raw.data(), 1, raw.size(), file_) != raw.size())
         return fail(error, e.name + ": cannot read"), false;
     if (e.stored == e.size) {
         out = std::move(raw);

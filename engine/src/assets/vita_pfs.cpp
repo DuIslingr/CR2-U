@@ -98,6 +98,10 @@ struct Node {
     const uint8_t* hash(int i) const { return p + 0x338 + kHash * i; }
 };
 
+// a page's shape: a leaf or internal node of at most 9 keys (10 hash slots: to the page's end) - checked
+// before pageIcv walks its slots, which a count from a broken page would take past the file
+bool pageShaped(const Node& n) { return n.kind() <= 1 && n.count() <= 9 && le32(n.p + 0xC) == 0; }
+
 // a page's integrity value: version 5 over the page past its parent's number; 3 and 4 chained over
 // its own hash slots (a leaf's keys', an internal node's children's)
 void pageIcv(const uint8_t ik[20], uint32_t version, const Node& n, uint8_t out[20]) {
@@ -245,6 +249,7 @@ Failure Image::readTree(const std::vector<uint8_t>& db) {
     reached[rootPage] = 1;
     {
         uint8_t icv[20];
+        if (!pageShaped(node(rootPage))) return fail(Failure::Corrupt, "files.db's root page");
         pageIcv(headerKey_, version_, node(rootPage), icv);
         if (node(rootPage).parent() != 0xFFFFFFFF || std::memcmp(icv, db.data() + 0x38, 20) != 0) return fail(Failure::Corrupt, "files.db's root page");
     }
@@ -254,12 +259,13 @@ Failure Image::readTree(const std::vector<uint8_t>& db) {
         todo.pop_back();
         const Node n = node(p);
         const uint32_t count = n.count();
-        if (n.kind() > 1 || count > 9 || le32(n.p + 0xC) != 0) return fail(Failure::Corrupt, "files.db page " + std::to_string(p));
+        if (!pageShaped(n)) return fail(Failure::Corrupt, "files.db page " + std::to_string(p));
         if (n.kind() == 1) {
             for (uint32_t j = 0; j <= count; ++j) {
                 const uint32_t c = n.index(int(j));
                 uint8_t icv[20];
-                if (c >= pages || reached[c] || node(c).parent() != p) return fail(Failure::Corrupt, "files.db page " + std::to_string(p) + "'s children");
+                if (c >= pages || reached[c] || node(c).parent() != p || !pageShaped(node(c)))
+                    return fail(Failure::Corrupt, "files.db page " + std::to_string(p) + "'s children");
                 pageIcv(headerKey_, version_, node(c), icv);
                 if (std::memcmp(icv, n.hash(int(j)), 20) != 0) return fail(Failure::Corrupt, "files.db page " + std::to_string(c) + " doesn't check");
                 reached[c] = 1;
@@ -400,6 +406,8 @@ Failure Image::checkFirstSectors() {
 Failure Image::decryptAll(const fs::path& dest, const Progress& progress) {
     if (!mounted_) return fail(Failure::IoError, "not mounted");
     std::error_code ec;
+    // (never into the dump itself: each output would truncate the file it is read from)
+    if (fs::exists(dest, ec) && fs::equivalent(dest, root_, ec)) return fail(Failure::IoError, "the destination is the dump itself");
     fs::create_directories(dest, ec);
     if (!fs::is_directory(dest, ec)) return fail(Failure::IoError, "the destination can't be made");
     for (const Entry& e : entries_) {
@@ -412,9 +420,16 @@ Failure Image::decryptAll(const fs::path& dest, const Progress& progress) {
     for (const Entry& e : entries_) {
         if (e.directory) continue;
         if (progress) progress(done, total_, e.disk);
-        const fs::path out = dest / pathOf(e.disk);
-        if (Failure f = decryptFile(e, out, done, progress); f != Failure::None) {
-            fs::remove(out, ec);
+        // (written beside it and moved in place once every sector checked: a file it fails on is left as
+        // it was - a copy decrypted before kept, not truncated)
+        const fs::path out = dest / pathOf(e.disk), part = fs::path(out).concat(".part");
+        Failure f = decryptFile(e, part, done, progress);
+        if (f == Failure::None) {
+            fs::rename(part, out, ec);
+            if (ec) f = fail(Failure::IoError, e.path + " can't be written");
+        }
+        if (f != Failure::None) {
+            fs::remove(part, ec);
             return f;
         }
         if (progress) progress(done, total_, e.disk);

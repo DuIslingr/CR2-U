@@ -111,8 +111,12 @@ bool smoothMesh(GeomMesh& m, int level, float creaseDegrees, SmoothStats* stats)
             if (!degenerate(h) && dot(unitN[f], unitN[h]) >= cosCrease) n = n + faceN[h];
         return normalize(n);
     };
-    // an edge curves when exactly two faces share it, smoothly
+    // An edge curves when exactly two faces share it, smoothly - and neither end has more than
+    // kMaxAround faces round it: each corner normal walks all of them, for every edge there, so a fan's
+    // tip of 8192 faces (an HD model's) cost ~268 million visits. The game's meshes stay far below.
+    constexpr size_t kMaxAround = 256;
     auto smoothEdge = [&](uint32_t a, uint32_t b, uint32_t& f1, uint32_t& f2) {
+        if (around[a].size() > kMaxAround || around[b].size() > kMaxAround) return false;
         const auto it = edgeFaces.find(edgeKey(a, b));
         if (it == edgeFaces.end() || it->second.size() != 2) return false;
         f1 = it->second[0], f2 = it->second[1];

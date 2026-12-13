@@ -51,6 +51,7 @@ public:
 private:
     std::string path_;
     std::FILE* file_ = nullptr;
+    uint64_t size_ = 0; // (the file's bytes: entries outside it are refused before their buffer is made)
     std::vector<Entry> entries_;
     std::unordered_map<std::string, size_t> byName_;
     std::unordered_map<std::string, std::string> overlay_;

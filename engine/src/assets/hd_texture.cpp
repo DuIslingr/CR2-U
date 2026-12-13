@@ -194,7 +194,11 @@ bool loadHdImage(const std::string& dir, const Image& original, Image& out, std:
 #endif
     if (readAll(dir + name + ".png", file)) { // (any upscale or edit: upright, the original's shape)
         int w = 0, h = 0, channels = 0;
-        stbi_uc* px = stbi_load_from_memory(file.data(), int(std::min(file.size(), size_t(1) << 30)), &w, &h, &channels, 4);
+        const int bytes = int(std::min(file.size(), size_t(1) << 30));
+        // the shape from the header first: a flat grey PNG of 20000x20000 is small on disk but decodes to 1.6 GB
+        if (stbi_info_from_memory(file.data(), bytes, &w, &h, &channels) && !hdShapeFits(w, h, original.width, original.height))
+            return leftOut(why, name + ".png", sizesText(w, h, original.width, original.height));
+        stbi_uc* px = stbi_load_from_memory(file.data(), bytes, &w, &h, &channels, 4);
         if (!px) return leftOut(why, name + ".png", "not a PNG this reads");
         if (!hdShapeFits(w, h, original.width, original.height)) {
             stbi_image_free(px);

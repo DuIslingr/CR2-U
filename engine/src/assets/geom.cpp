@@ -94,7 +94,8 @@ bool parseGeom(const std::vector<uint8_t>& f, Geom& out, std::string* error) {
         size_t used = 0;
         for (unsigned k = 0; k < attrs; ++k) {
             const size_t d = aAt + 8 * size_t(k);
-            const unsigned t = u16(d + 4), bytes = t == 0x1406 || t == 9 ? 4 : t == 0x1402 || t == 0x1403 || (t >= 2 && t <= 3) || (t >= 6 && t <= 8) ? 2 : 1;
+            // (the decoder's widths: GL 0x140b, a half, is 2 bytes like GXM's 8)
+            const unsigned t = u16(d + 4), bytes = t == 0x1406 || t == 9 ? 4 : t == 0x1402 || t == 0x1403 || t == 0x140b || (t >= 2 && t <= 3) || (t >= 6 && t <= 8) ? 2 : 1;
             used = std::max(used, size_t(u16(d + 6)) + size_t(bytes) * u16(d + 2));
         }
         // The Vita's files: some meshes say a stride 2 bytes over what their attributes use and pack
@@ -103,10 +104,13 @@ bool parseGeom(const std::vector<uint8_t>& f, Geom& out, std::string* error) {
         // positions do - read at the wrong stride, they leave the mesh's bounding sphere (+0x38
         // centre, +0x50 radius; +0x44 half extents, not exact)
         unsigned vstride = stride;
-        if (gxm && used < stride && m.vertexCount > 1) {
-            size_t posAt = 0;
-            for (unsigned k = 0; k < attrs; ++k)
-                if (f[aAt + 8 * size_t(k)] == kPosition) posAt = u16(aAt + 8 * size_t(k) + 6);
+        // (the probe reads three floats a vertex: only for an F32 position of 3+ components, which `used` covers)
+        size_t posAt = 0;
+        bool posF32 = false;
+        for (unsigned k = 0; k < attrs; ++k)
+            if (f[aAt + 8 * size_t(k)] == kPosition)
+                posAt = u16(aAt + 8 * size_t(k) + 6), posF32 = u16(aAt + 8 * size_t(k) + 4) == 9 && u16(aAt + 8 * size_t(k) + 2) >= 3;
+        if (gxm && used < stride && m.vertexCount > 1 && posF32) {
             float centre[3], radius;
             std::memcpy(centre, &f[r + 0x38], 12);
             std::memcpy(&radius, &f[r + 0x50], 4);
@@ -238,6 +242,9 @@ bool parseGeom(const std::vector<uint8_t>& f, Geom& out, std::string* error) {
     // inverse binds: Android / the Vita 3x4 row-major (0x30 bytes), the iPad 4x4 column-major (0x40)
     const unsigned joints = u16(0xc);
     const size_t bindAt = u32(0x40), bindSize = out.version == 0x50 ? 0x30 : 0x40;
+    // (a table the header gives that doesn't fit: a broken file, not an unskinned figure - none of the
+    // releases' has one)
+    if (bindAt && joints && !has(bindAt, joints * bindSize)) return fail(error, "geom inverse binds outside the file");
     if (bindAt && has(bindAt, joints * bindSize)) {
         out.inverseBind.resize(joints);
         for (unsigned j = 0; j < joints; ++j) {

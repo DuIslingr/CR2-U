@@ -116,7 +116,13 @@ void EventScene::place(EventModel& m) {
 }
 
 Mat34 EventScene::placeAt(const EventModel& m, float lead) const {
-    if (!m.moving || lead <= 0 || !locators_.count(lower(m.name))) return m.place;
+    if (lead <= 0) return m.place;
+    if (!m.moving || !locators_.count(lower(m.name))) {
+        if (!m.turnActive) return m.place;
+        Mat34 p = m.place; // (a turn standing still: toward the next update's yaw as well)
+        hold(m, p, lead);
+        return p;
+    }
     Mat34 p = locator(m.name, std::min(m.sceneTime + lead, m.moveEnd));
     hold(m, p, lead);
     return p;
@@ -240,7 +246,9 @@ void EventScene::update(float dt) {
         if (!have) return;
         float a = (quake_.from + (quake_.to - quake_.from) * (quake_.seconds > 0 ? quake_.time / quake_.seconds : 1)) * quake_.width;
         if (quake_.parity == 0) a = -a;
-        for (int k = 0; k < 3; ++k) quake_.offset[k] += w.m[k * 4 + 1] * a; // (its up axis)
+        // (its up axis; FUN_00058300 adds it to the camera freshly posed each time - this update's
+        // alone, not on top of the last one's)
+        for (int k = 0; k < 3; ++k) quake_.offset[k] = w.m[k * 4 + 1] * a;
         quake_.parity = (quake_.parity + 1) % 2;
     }
 }
@@ -280,10 +288,16 @@ bool EventScene::lights(SceneLighting& out, float lead) const {
     }
     if (!lightsFromFigure(light_.geom, posed, out)) return false;
     // (VistaMain::Draw: the script's colours over the figure's while animated or held)
-    if (directional_.anim || directional_.direct)
-        for (int k = 0; k < 3; ++k) out.lightColor[k] = directional_.now[3] * directional_.now[k];
-    if (hemisphere_.anim || hemisphere_.direct)
-        for (int k = 0; k < 3; ++k) out.ambient[k] = hemisphere_.now[k], out.ground[k] = hemisphere_.ground[k];
+    // (a DirectStart's values held over an animation still running)
+    if (directional_.anim || directional_.direct) {
+        const float* d = directional_.direct ? directional_.held : directional_.now;
+        for (int k = 0; k < 3; ++k) out.lightColor[k] = d[3] * d[k];
+    }
+    if (hemisphere_.anim || hemisphere_.direct) {
+        const bool h = hemisphere_.direct;
+        for (int k = 0; k < 3; ++k)
+            out.ambient[k] = h ? hemisphere_.held[k] : hemisphere_.now[k], out.ground[k] = h ? hemisphere_.heldGround[k] : hemisphere_.ground[k];
+    }
     return true;
 }
 

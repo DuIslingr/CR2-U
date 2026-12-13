@@ -139,7 +139,8 @@ public:
     // the vista's skip button (EvtSkip: VistaFastButtonMenu - speedUp again; FldUtilGetVistaSkipEnable
     // is always on): from ButtonCreate till ButtonDelete, unless ButtonSetVisible(false). Held
     // (CheckButtonTouch: TestApp::onUpdate's), the game runs five updates a frame, the scripts'
-    // PlaySE stays quiet and the pages race as the windows' button makes them
+    // PlaySE stays quiet (the scripts' own doing, asking CheckButtonTouch: the Cr3Sound binding,
+    // Cr3UtilSoundPlaySE, checks nothing) and the pages race as the windows' button makes them
     bool skipButtonShown() const { return skipButton_; }
     bool skipHeld() const { return fastForward && skipButton_; }
     bool fastForwardShown() const {

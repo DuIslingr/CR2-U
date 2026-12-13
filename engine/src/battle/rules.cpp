@@ -842,6 +842,8 @@ void BattleRules::act(const Order& o, std::vector<Event>& out) {
     }
     if (c->kind == 2) { // defend
         a.guarding = true;
+        // (StepNextCheck: a pair's guard is state 4 on both)
+        if (o.actor < 2 && a.partner >= 0) fighters_[size_t(a.partner)].guarding = true;
         Event e;
         e.actor = o.actor, e.command = o.command, e.target = o.actor;
         out.push_back(e);
@@ -1114,7 +1116,10 @@ void BattleRules::chooseTurn(bool pair, const std::vector<Order>& party) {
         if (turn_ == 0 && advantage_ == 2) continue; // (CheckActionable: the monsters' assault)
         if (canPair && o.actor == 1) continue; // (a pair acts once)
         const BattleData::Command* c = data_.command(o.command);
-        if (c && c->kind == 2) fighters_[size_t(o.actor)].guarding = true;
+        if (c && c->kind == 2) { // (StepNextCheck: state 4 on it - on both, a pair)
+            fighters_[size_t(o.actor)].guarding = true;
+            if (canPair) fighters_[size_t(1 - o.actor)].guarding = true;
+        }
         int point = orderPoint(o.actor, canPair ? 1 - o.actor : -1);
         if (c && (c->specials >> 7 & 1)) point += 10000;
         if (c && c->kind == 4) point -= 5000;

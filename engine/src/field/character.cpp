@@ -48,6 +48,9 @@ bool CharacterController::recoverFromPenetration() {
 void CharacterController::stepUp() {
     // (only hits from above count: ceilings - and, as in 2.81, they don't move it)
     target_ = add(current_, mul(kUp, stepHeight + (verticalOffset_ > 0 ? verticalOffset_ : 0)));
+    // (this step's lift alone: 2.81 kept the last one's through a ceiling hit, and stepDown then
+    // dropped it by a lift it never had)
+    currentStepOffset_ = 0;
     CollisionWorld::Hit hit;
     if (world_.sweep(current_, target_, radius, mul(kUp, -1), 0.7071f, hit)) {
         if (dot(hit.normal, kUp) > 0) {
@@ -76,18 +79,33 @@ void CharacterController::stepForwardAndStrafe(const Vec3& walkMove) {
     target_ = add(current_, walkMove);
     if (touchingContact_ && dot(normalizedDirection_, touchingNormal_) > 0) updateTargetPositionBasedOnCollision(touchingNormal_);
     float fraction = 1.0f;
+    bool unswept = false; // (target_ slid along a hit, not yet swept)
     for (int iter = 10; fraction > 0.01f && iter-- > 0;) {
         CollisionWorld::Hit hit;
         const Vec3 sweepDirNegative = sub(current_, target_); // (hits facing the move only)
         if (world_.sweep(current_, target_, radius, sweepDirNegative, 0.0f, hit)) {
             fraction -= hit.fraction;
             updateTargetPositionBasedOnCollision(hit.normal);
+            unswept = true;
             const Vec3 d = sub(target_, current_);
-            if (dot(d, d) <= kEpsilon || dot(normalised(d), normalizedDirection_) <= 0) break;
+            if (dot(d, d) <= kEpsilon || dot(normalised(d), normalizedDirection_) <= 0) {
+                target_ = current_;
+                unswept = false;
+                break;
+            }
         } else {
             fraction -= 1.0f;
             current_ = target_;
+            unswept = false;
         }
+    }
+    // (2.81 left a slide the loop never swept in target_, and stepDown's sweep - floors alone -
+    // carried it sideways through any wall: into a corner's other wall. Here it's swept, taken if
+    // clear, else none; stepDown drops from where it stands)
+    if (unswept) {
+        CollisionWorld::Hit hit;
+        if (!world_.sweep(current_, target_, radius, sub(current_, target_), 0.0f, hit)) current_ = target_;
+        target_ = current_;
     }
 }
 

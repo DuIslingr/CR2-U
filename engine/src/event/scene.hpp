@@ -114,6 +114,9 @@ public:
         int frame = 0, frames = 0;
         float from[4] = {0, 0, 0, 0}, to[4] = {0, 0, 0, 0}, now[4] = {0, 0, 0, 0}; // (directional: rgb, intensity; hemisphere: sky rgb)
         float groundFrom[3] = {0, 0, 0}, groundTo[3] = {0, 0, 0}, ground[3] = {0, 0, 0};
+        // DirectStart's own (the original keeps them apart from the animation's - +0x24 / +0x40 -,
+        // so one running on doesn't step over them): put on while `direct`
+        float held[4] = {0, 0, 0, 0}, heldGround[3] = {0, 0, 0};
     };
     LightColour& directional() { return directional_; }
     LightColour& hemisphere() { return hemisphere_; }

@@ -2302,26 +2302,28 @@ int main(int argc, char** argv) {
             int w = 0, h = 0;
             frameSize(w, h);
             v.draw(w, h);
-            static const bool windowShots = SDL_getenv("CR2_WINDOW_SHOTS") != nullptr;
-            if (windowShots || !padShot.empty()) dev->keepForRead(); // (read back below, after the present: GL copies it first)
-            dev->endFrame(true);
-            { // (tests: CR2_WINDOW_SHOTS=<folder>:<from>:<n> - from the battle's <from> s, every nth shown frame as
-              // <folder>/wNNNNN_<battle s>.bmp; CR2_WINDOW_QUIT=<s> - the window closed at that battle time; a long frame logged)
-                static std::string shotDir;
-                static float shotFrom = -1, quitAt = -1;
-                static int shotN = 0, shotFrame = 0;
-                static bool shotRead = false;
-                if (!shotRead) {
-                    shotRead = true;
-                    if (const char* e = SDL_getenv("CR2_WINDOW_SHOTS")) {
-                        const std::string s = e;
-                        const size_t b = s.rfind(':'), a = b == std::string::npos ? b : s.rfind(':', b - 1);
-                        if (a != std::string::npos) shotDir = s.substr(0, a), shotFrom = float(std::atof(s.c_str() + a + 1)), shotN = std::max(1, std::atoi(s.c_str() + b + 1));
-                    }
-                    if (const char* q = SDL_getenv("CR2_WINDOW_QUIT")) quitAt = float(std::atof(q));
+            // (tests: CR2_WINDOW_SHOTS=<folder>:<from>:<n> - from the battle's <from> s, every nth shown frame as
+            // <folder>/wNNNNN_<battle s>.bmp; CR2_WINDOW_QUIT=<s> - the window closed at that battle time; a long frame logged)
+            static std::string shotDir;
+            static float shotFrom = -1, quitAt = -1;
+            static int shotN = 0, shotFrame = 0;
+            static bool shotRead = false;
+            if (!shotRead) {
+                shotRead = true;
+                if (const char* e = SDL_getenv("CR2_WINDOW_SHOTS")) {
+                    const std::string s = e;
+                    const size_t b = s.rfind(':'), a = b == std::string::npos ? b : s.rfind(':', b - 1);
+                    if (a != std::string::npos) shotDir = s.substr(0, a), shotFrom = float(std::atof(s.c_str() + a + 1)), shotN = std::max(1, std::atoi(s.c_str() + b + 1));
                 }
+                if (const char* q = SDL_getenv("CR2_WINDOW_QUIT")) quitAt = float(std::atof(q));
+            }
+            // (only a frame that is saved kept to be read: GL copies each one it keeps, every row)
+            const bool shotDue = shotN > 0 && v.battleMode && v.battleClock >= shotFrom && shotFrame++ % shotN == 0;
+            if (shotDue || !padShot.empty()) dev->keepForRead(); // (read back below, after the present: GL copies it first)
+            dev->endFrame(true);
+            {
                 if (dt > 0.1f) SDL_Log("window: a long frame, %.2f s (battle %.2f s)", dt, v.battleClock);
-                if (shotN > 0 && v.battleMode && v.battleClock >= shotFrom && shotFrame++ % shotN == 0) {
+                if (shotDue) {
                     std::vector<uint8_t> px;
                     int pw = 0, ph = 0;
                     char file[64];

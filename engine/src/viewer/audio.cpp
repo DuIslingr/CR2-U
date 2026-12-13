@@ -107,7 +107,10 @@ void AudioPlayer::feedBgm() {
             continue;
         }
         if (!SDL_PutAudioStreamData(bgm_, buf.data(), got * ch * 2)) { // (refused: the block read again next update, not a refill loop that never fills)
-            m.seek(uint32_t(bgmPos_));
+            if (!m.seek(uint32_t(bgmPos_))) { // (its decoder not made again - out of memory: no more read from it, as at the loop's end)
+                SDL_FlushAudioStream(bgm_);
+                bgmPlaying_ = false;
+            }
             return;
         }
         bgmPos_ += got;

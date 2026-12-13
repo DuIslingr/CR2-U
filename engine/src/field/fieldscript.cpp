@@ -107,10 +107,11 @@ void FieldScript::bind() {
         // scroll where it is - the scroll FldMap::Update's CalcScroll last put it when it followed
         // the leader, which GetPos_X / _Y then report and a Gimmick_CameraMove slides from)
         const bool followed = !camera_.scripted();
-        slideStepped_ = false; // (the scroll as it stands from here)
         camera_.mode = c.integer(0);
-        if (camera_.mode == 0) camera_.direct = false, camera_.frames = 0;
-        else if (followed) camera_.x = shownX_, camera_.y = shownY_;
+        // (the scroll as it stands from here where the mode moves it; a scripted one it leaves where it is - and
+        // GetPos_X / _Y this turn still the step before, as the original's script reads it, the slide's step after)
+        if (camera_.mode == 0) camera_.direct = false, camera_.frames = 0, slideStepped_ = false;
+        else if (followed) camera_.x = shownX_, camera_.y = shownY_, slideStepped_ = false;
     });
     vm.setNative("Cr3FieldMapCamera", "SetPos", [this](NativeCall& c) {
         camera_.direct = true, camera_.frames = 0, slideStepped_ = false;

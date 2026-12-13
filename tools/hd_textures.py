@@ -98,10 +98,13 @@ def bleed(rgb, alpha, steps=24):
         k = known.astype(np.float32)
         acc = np.zeros_like(rgb)
         cnt = np.zeros_like(k)
+        # (padded, not rolled: a pixel's neighbours are within the picture - opposite edges never mix)
+        h, w = k.shape
+        pc, pk = np.pad(rgb * k[..., None], ((1, 1), (1, 1), (0, 0))), np.pad(k, 1)
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
-                acc += np.roll(np.roll(rgb * k[..., None], dy, 0), dx, 1)
-                cnt += np.roll(np.roll(k, dy, 0), dx, 1)
+                acc += pc[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+                cnt += pk[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
         grow = (~known) & (cnt > 0)
         rgb[grow] = acc[grow] / cnt[grow][:, None]
         known = known | grow
@@ -115,10 +118,18 @@ def resize(arr, w, h):
     return np.asarray(Image.fromarray(arr).resize((w, h), Image.LANCZOS))
 
 
+def in_folder(folder, name):
+    """the program `name` in `folder` (Windows: name.exe)"""
+    for n in (name, name + '.exe'):
+        if os.path.isfile(os.path.join(folder, n)):
+            return os.path.join(folder, n)
+    return os.path.join(folder, name)
+
+
 def find_waifu2x(arg):
     """(executable, CUnet models folder): the given executable or folder, else the one on PATH"""
     if arg:
-        exe = os.path.join(arg, 'waifu2x-ncnn-vulkan') if os.path.isdir(arg) else arg
+        exe = in_folder(arg, 'waifu2x-ncnn-vulkan') if os.path.isdir(arg) else arg
     else:
         exe = shutil.which('waifu2x-ncnn-vulkan')
     if not exe or not os.path.exists(exe):
@@ -161,6 +172,9 @@ def main():
     ap.add_argument('--force', action='store_true', help='redo existing outputs')
     ap.add_argument('--keep', help='also keep the network outputs (PNG) here, for inspection')
     args = ap.parse_args()
+    if args.max > 8192:  # (the game leaves out a picture with a side over 8192)
+        print(f'--max {args.max}: 8192 at most, the largest the game takes')
+        args.max = 8192
     args.source = args.source or os.path.join(args.game, 'textures', 'export')
     args.out = args.out or os.path.join(args.game, 'textures', 'hd')
     if not os.path.isdir(args.source):
@@ -200,7 +214,7 @@ def main():
         return 0
 
     w2x_exe, w2x_models = find_waifu2x(args.waifu2x)
-    esr_exe = os.path.join(args.esrgan, 'realesrgan-ncnn-vulkan') if args.esrgan else None
+    esr_exe = in_folder(args.esrgan, 'realesrgan-ncnn-vulkan') if args.esrgan else None
     esr_models = os.path.join(args.esrgan, 'models') if args.esrgan else None
     if any(h[0] == 'waifu2x' for h in groups) and not (w2x_exe and w2x_models):
         print('waifu2x-ncnn-vulkan (with models-cunet) not found: install it or give --waifu2x')
@@ -240,14 +254,22 @@ def link_aliases(args):
             missing += 1
             continue
         target, dest = os.path.join(args.out, vita + ext), os.path.join(args.out, n[:-8] + ext)
+        stale = os.path.join(args.out, n[:-8] + '.crhd')
+        if ext == '.png' and os.path.exists(stale):  # (an older .crhd alias: the game reads it before the .png)
+            os.remove(stale)
         if os.path.exists(dest):
             if os.path.samefile(dest, target) or not args.force:
                 continue
-            os.remove(dest)
+        # (made beside it, then put in its place: the old one kept until the new one is whole - a copy cut
+        # short by a full disk never stands in for the picture)
+        tmp = dest + '.part'
+        if os.path.exists(tmp):
+            os.remove(tmp)
         try:
-            os.link(target, dest)
+            os.link(target, tmp)
         except OSError:
-            shutil.copyfile(target, dest)
+            shutil.copyfile(target, tmp)
+        os.replace(tmp, dest)
         linked += 1
     if linked or missing:
         print(f'{linked} iOS pictures linked to their Vita upscales' + (f', {missing} without one yet' if missing else ''))
@@ -299,6 +321,9 @@ def run_batch(args, engine, net, work, todo):
             out[..., 3] = resize(np.ascontiguousarray(px[..., 3]), ow, oh)
         if args.exports[n] == '.png':
             write_png(os.path.join(args.out, n + '.png'), out)  # (upright, as its export)
+            old = os.path.join(args.out, n + '.crhd')
+            if os.path.exists(old):  # (an older upscale of it: the game reads a .crhd before the .png)
+                os.remove(old)
         else:
             write_hd(os.path.join(args.out, n + '.crhd'), out, w, h, alpha_only)
         done += 1

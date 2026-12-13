@@ -4,7 +4,9 @@
 //@category ChaosRings
 
 import java.io.BufferedReader;
-import java.io.FileReader;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
@@ -17,12 +19,15 @@ public class SetNames extends GhidraScript {
     @Override
     public void run() throws Exception {
         SymbolTable st = currentProgram.getSymbolTable();
-        int named = 0, reset = 0, missing = 0;
-        try (BufferedReader r = new BufferedReader(new FileReader(getScriptArgs()[0]))) {
+        int named = 0, reset = 0, missing = 0, lineNo = 0;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(getScriptArgs()[0]), StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) {
+                ++lineNo;
                 if (line.isEmpty() || line.startsWith("#")) continue;
                 String[] c = line.split("\t", -1);
+                // (a row without its entry and name: said, and the rest of the table still applied)
+                if (c.length < 2 || c[0].isEmpty() || c[1].isEmpty()) { ++missing; println("line " + lineNo + ": no entry and name"); continue; }
                 Address at = toAddr(c[0]);
                 Function f = getFunctionAt(at);
                 if (f == null) { ++missing; println("no function at " + c[0]); continue; }

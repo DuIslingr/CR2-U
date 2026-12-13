@@ -33,7 +33,8 @@ def main(argv):
     rows = []
     while True:
         f = struct.unpack_from('<6f', lib, o + 24 * len(rows))
-        ok = all(x == int(x) and 0 <= x <= 512 for x in f[:2]) and all(0 <= x <= 1 for x in f[2:])
+        # (the range first: a NaN or an infinity past the table's end stops it - int() of one raises)
+        ok = all(0 <= x <= 512 and x == int(x) for x in f[:2]) and all(0 <= x <= 1 for x in f[2:])
         if not ok:
             break
         rows.append(f)

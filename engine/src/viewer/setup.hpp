@@ -60,7 +60,10 @@ struct SetupResult {
 // and Start chosen; false: Quit. `folder`: the game folder; `fallback`: the profile folder, where
 // the game folder can't be written. On a phone (Android) the same, but files alone are picked -
 // copied in from the picker first, told apart by what is in them -, a folder is copied in over USB
-// (then Continue), and Look again takes what was copied in meanwhile (CRU_SETUP_PHONE: that on a PC)
+// (then Continue), and Look again takes what was copied in meanwhile (CRU_SETUP_PHONE: that on a PC).
+// One setup at a time, as runPrepare: its lock (<folder>/cr2-prepare.lock, else <fallback>'s) held while it
+// runs, what a run cut short left recovered first; held by another run - or a copy it left that can't be put
+// back -: told, and false
 bool runSetup(const SetupGame& game, const std::string& folder, const std::string& fallback, SetupResult& out);
 
 // A NoNpDrm dump copied by hand into the game folder's vita/ (a phone's way: no dialogs there) - its

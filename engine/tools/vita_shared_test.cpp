@@ -3,7 +3,9 @@
 // PCSG00457.carried while they are in its staged copy, a publish that fails puts them back, a run cut short is
 // recovered from that list alone (any game's, CR2's own too; no list - nothing put in place), a lone PCSG00457.old
 // goes back before the carry, a stale list never outlives a setup, and a PCSG00457/ without CR2 in it isn't CR2's
-// copy. Synthetic files alone, in a temp folder; the setup answered as --prepare answers it (no windows)
+// copy. The game's own setup takes --prepare's lock (one held: refused, nothing touched) and recovers what a run cut
+// short left before it starts. Synthetic files alone, in a temp folder; the setup answered as --prepare answers it (no
+// windows)
 #include "viewer/setup.hpp"
 #include "assets/release.hpp"
 
@@ -12,8 +14,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 int main() {
     namespace fs = std::filesystem;
@@ -29,6 +37,14 @@ int main() {
         std::ofstream f(fs::u8path(path), std::ios::binary);
         f << 'x';
         if (!f) ++problems, std::printf("vita shared FAILED: fixture %s not written\n", path.c_str());
+    };
+    const auto write = [&](const std::string& path, const char* text) {
+        fs::create_directories(fs::u8path(path).parent_path(), ec);
+        std::ofstream(fs::u8path(path), std::ios::binary) << text;
+    };
+    const auto read = [](const std::string& path) {
+        std::ifstream f(fs::u8path(path), std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
     };
     const auto has = [](const std::string& path) {
         std::error_code e;
@@ -68,7 +84,7 @@ int main() {
 #else
     const std::string once = "3;" + dump;
 #endif
-    const std::string answers = once + ";" + once + ";" + once + ";" + once;
+    const std::string answers = once + ";" + once + ";" + once + ";" + once + ";" + once; // (a refused setup asks nothing)
     SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "CRU_SETUP_ANSWERS", answers.c_str(), true);
     cr2::SetupResult out;
 
@@ -80,7 +96,8 @@ int main() {
     check(!has(t + "CR1/dump.txt") && !has(t + "CRO.elf"), "the dump's other games not copied in");
     check(clean(), "nothing staged, set aside or listed left");
 
-    // installVita's own recovery: a .part a cut-short run left, CRO carried into it (listed) beside its partial CR2
+    // the setup's recovery (removeLeftovers under its lock - installVita's own the same): a .part a cut-short run left, CRO
+    // carried into it (listed) beside its partial CR2
     put(part + "CR2/partial.txt"), listed("CRO\n"), move(t + "CRO", part + "CRO");
     check(cr2::runSetup(g, game, "", out) && others(), "the next setup puts the carried parts back first");
     check(has(t + "CR2/resources/CRDB.psp2.mvgl") && !has(t + "CR2/partial.txt") && clean(), "the partial copy dropped, no list left");
@@ -93,6 +110,51 @@ int main() {
     put(part + "CR2/resources/CRDB.psp2.mvgl"), listed("CR1.self\n"), move(t + "CR1.self", part + "CR1.self");
     move(noSlash(t), v + "PCSG00457.old");
     check(cr2::runSetup(g, game, "", out) && others() && clean(), "a .part and a lone .old: the carried parts back, then carried again");
+
+    // the game's own setup takes --prepare's lock: one held (a launcher's --prepare running) - refused, and nothing
+    // touched, not even a staged copy (that run's own)
+    put(part + "CR2/partial.txt");
+    {
+        const std::string lockFile = game + "cr2-prepare.lock";
+#ifdef _WIN32
+        std::ofstream holder(fs::u8path(lockFile)); // (open: the setup's exclusive open is refused)
+        const bool held = holder.good();
+#else
+        const int holder = open(lockFile.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        const bool held = holder >= 0 && flock(holder, LOCK_EX | LOCK_NB) == 0;
+#endif
+        check(held, "fixture: the setup's lock held");
+        check(!cr2::runSetup(g, game, "", out), "a held lock: the game's own setup refused");
+        check(has(part + "CR2/partial.txt") && others() && has(t + "CR2/resources/CRDB.psp2.mvgl"), "a held lock: nothing touched");
+#ifndef _WIN32
+        if (holder >= 0) close(holder);
+#endif
+    }
+
+    // ... let go of: what a run cut short left recovered under it first, as --prepare's sweep - vita/.unpack/, the .parts,
+    // a lone .old put back, an unfinished Android set's .old put back over the file that replaced it (not deleted)
+    put(v + ".unpack/x"), put(game + "translation/PCSG00498.part/x"), put(game + "ios/Game.app.old/Info.plist");
+    write(game + "android/main.obb", "new"), write(game + "android/main.obb.old", "old");
+    check(cr2::runSetup(g, game, "", out) && others() && has(t + "CR2/resources/CRDB.psp2.mvgl") && clean(), "the setup after a run cut short");
+    check(!has(v + ".unpack") && !has(game + "translation/PCSG00498.part"), "the half-made copies gone first");
+    check(has(game + "ios/Game.app/Info.plist") && !has(game + "ios/Game.app.old"), "a lone .old put back first");
+    check(read(game + "android/main.obb") == "old" && !has(game + "android/main.obb.old"), "the Android set's .old put back over its file");
+
+#ifndef _WIN32
+    // ... one that can't be put back (its folder read-only): the only copy - kept, and the setup goes no further
+    {
+        const std::string ios = game + "ios/";
+        move(ios + "Game.app", ios + "Game.app.old");
+        fs::permissions(fs::u8path(ios), fs::perms::owner_read | fs::perms::owner_exec, ec);
+        const bool held = !std::ofstream(fs::u8path(ios + "probe")).good(); // (as root, nothing is held: the case can't be made)
+        if (held) {
+            check(!cr2::runSetup(g, game, "", out), "an .old that can't be put back: the game's own setup stops");
+            check(has(ios + "Game.app.old/Info.plist") && !has(ios + "Game.app"), "an .old that can't be put back: kept");
+        } else std::printf("vita shared: the kept-.old case skipped (permissions not enforced here)\n");
+        fs::permissions(fs::u8path(ios), fs::perms::owner_all, ec);
+    }
+#endif
+    fs::remove_all(fs::u8path(game + "ios"), ec), fs::remove_all(fs::u8path(game + "android"), ec), fs::remove_all(fs::u8path(game + "translation"), ec);
 
 #ifndef _WIN32
     // a publish that fails (a stale PCSG00457.old that can't be removed - its rename onto it refused): the carried put back

@@ -249,6 +249,16 @@ msgstr "{0}: 복호화에 쓸 라이선스가 없습니다(덤프의 work.bin, V
 
 #: src/viewer/setup.cpp
 msgid ""
+"Another setup of {0} is running in {1}. Wait for it to end, then start {2} again."
+msgstr ""
+
+#: src/viewer/setup.cpp
+msgid ""
+"A setup cut short left copies in {0} that can't be put back in place - they are kept. Start {1} again once the folder can be written."
+msgstr ""
+
+#: src/viewer/setup.cpp
+msgid ""
 "{0} plays your own copy of {1}. Choose where it is - any one of them; the files it needs are copied into its folder:"
 msgstr ""
 "{0}은(는) 보유하신 {1}(으)로 플레이합니다. 그 위치를 선택하세요(아래 중 하나면 됩니다). 필요한 파일은 {0}의 폴더로 복사됩니다:"

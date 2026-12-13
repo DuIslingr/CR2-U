@@ -248,6 +248,16 @@ msgstr "{0}：沒有可用於解密的授權（傾印中的work.bin或Vita3K的u
 
 #: src/viewer/setup.cpp
 msgid ""
+"Another setup of {0} is running in {1}. Wait for it to end, then start {2} again."
+msgstr ""
+
+#: src/viewer/setup.cpp
+msgid ""
+"A setup cut short left copies in {0} that can't be put back in place - they are kept. Start {1} again once the folder can be written."
+msgstr ""
+
+#: src/viewer/setup.cpp
+msgid ""
 "{0} plays your own copy of {1}. Choose where it is - any one of them; the files it needs are copied into its folder:"
 msgstr "{0}執行的是你自己擁有的{1}。請選擇遊戲所在位置（以下任選其一）；所需檔案將複製到{0}的資料夾中："
 

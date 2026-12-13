@@ -256,6 +256,16 @@ msgstr ""
 
 #: src/viewer/setup.cpp
 msgid ""
+"Another setup of {0} is running in {1}. Wait for it to end, then start {2} again."
+msgstr ""
+
+#: src/viewer/setup.cpp
+msgid ""
+"A setup cut short left copies in {0} that can't be put back in place - they are kept. Start {1} again once the folder can be written."
+msgstr ""
+
+#: src/viewer/setup.cpp
+msgid ""
 "{0} plays your own copy of {1}. Choose where it is - any one of them; the files it needs are copied into its folder:"
 msgstr ""
 "{0} usa tu propia copia de {1}. Elige dónde está (cualquiera de ellas); los archivos que necesita se copian en su carpeta:"

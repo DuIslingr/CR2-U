@@ -37,8 +37,9 @@
 #include <zlib.h>
 #endif
 #if defined(_WIN32)
-#include <windows.h> // (runPrepare's lock)
-#elif !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+#include <windows.h> // (the setup's lock: runPrepare's, runSetup's)
+#else
+#include <cerrno>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
@@ -1330,11 +1331,114 @@ std::vector<std::string> androidFiles(const SetupGame& g, const std::vector<std:
     return files;
 }
 
+// The setup's lock (<game folder>/cr2-prepare.lock - runPrepare's, and runSetup's in the game's own first start): a
+// file the system holds for this process alone and lets go of when it ends, however it ends (a cancelled step's
+// process is ended: no clean-up runs). Taken: no other step runs. `held`: another holds it - not a lock the folder
+// (or its filesystem) can't take, which isn't told as another setup: the game's own setup would never start
+struct StepLock {
+    bool held = false; // (take's false: another run has it - else the folder can't be written)
+    static int& here() { // (held by this process: runPrepare's, round the runSetup it answers - not taken again there)
+        static int n = 0;
+        return n;
+    }
+#ifdef _WIN32
+    HANDLE h = INVALID_HANDLE_VALUE;
+    bool take(const std::string& path) {
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h), --here(); // (a second try - the profile folder's: the first one let go of)
+        h = CreateFileW(fsPath(path).wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        held = h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
+        if (h != INVALID_HANDLE_VALUE) ++here();
+        return h != INVALID_HANDLE_VALUE;
+    }
+    ~StepLock() {
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h), --here();
+    }
+#else
+    int fd = -1;
+    bool got = false;
+    bool take(const std::string& path) {
+        if (fd >= 0) close(fd), fd = -1, here() -= got; // (a second try - the profile folder's: the first one let go of)
+        fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        got = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0;
+        held = fd >= 0 && !got && errno == EWOULDBLOCK;
+        if (got) ++here();
+        return got;
+    }
+    ~StepLock() {
+        if (fd >= 0) close(fd);
+        if (got) --here();
+    }
+#endif
+};
+// what a step cut short left half made in the game folder: the picks' .picked/, the copies' <name>.part, vita/.unpack/ -
+// and what it had put aside (<name>.old: publish's, the Android files'): put back where nothing took its place, else gone.
+// One that can't be put back where nothing took its place is the only copy: kept, and false - the step goes no further.
+// The Android files are one set (runSetup removes their .old only once the whole set is the game's), so an .old there
+// is a set never finished: each put back over the file that replaced it - not kept or dropped a file at a time, which
+// left a new APK with the old OBB and the old APK gone. The trilogy's shared vita/PCSG00457.part/ - another port's run
+// cut short too - first gives back the parts its list says it carried (CR2's own among them, another port's carry); those
+// that can't go back: the .part kept with them, and false
+bool removeLeftovers(const std::string& root) {
+    bool kept = true;
+    if (isDir(root + ".picked")) removeTree(root + ".picked/");
+    const std::string trilogyPart = root + "vita/PCSG00457.part/";
+    const bool uncarried = !realDir(trilogyPart) || putCarriedBack(trilogyPart, root + "vita/PCSG00457/", "", true);
+    if (!uncarried)
+        kept = false, std::printf("%s holds the other games' parts that can't be put back - it is kept; set up again once the folder can be written.\n", trilogyPart.c_str());
+    for (const char* kind : {"ios", "android", "vita", "translation"}) {
+        const std::string dir = root + kind + "/";
+        const bool set = std::string(kind) == "android";
+        int count = 0;
+        char** names = SDL_GlobDirectory(dir.c_str(), "*", 0, &count);
+        for (int k = 0; names && k < count; ++k) {
+            const std::string n = names[k], p = dir + n;
+            if (endsWith(n, ".old") && n.size() > 4 && (set || !exists(dir + n.substr(0, n.size() - 4)))) {
+                const std::string live = dir + n.substr(0, n.size() - 4);
+                if (!SDL_RenamePath(p.c_str(), live.c_str()))
+                    kept = false, std::printf("%s can't be put back as %s (%s) - it is kept; set up again once the folder can be written.\n", p.c_str(), baseName(live).c_str(), SDL_GetError());
+                continue;
+            }
+            if (!endsWith(n, ".part") && !endsWith(n, ".old") && n != ".unpack") continue;
+            if (!uncarried && withSlash(p) == trilogyPart) continue;
+            if (isDir(p)) removeTree(withSlash(p));
+            else SDL_RemovePath(p.c_str());
+        }
+        SDL_free(names);
+    }
+    return kept;
+}
+
 } // namespace
 
 bool runSetup(const SetupGame& g, const std::string& folder, const std::string& fallback, SetupResult& out) {
     std::vector<std::string> roots{withSlash(folder)};
     if (!fallback.empty() && withSlash(fallback) != roots[0]) roots.push_back(withSlash(fallback));
+    // One setup at a time, as --prepare's: its lock taken where runPrepare takes it - the game folder, else (that can't be
+    // written) the profile folder - before anything is changed, and held until this ends. Without it two at once (a
+    // launcher's --prepare and the game's own first start, two game windows) took each other's staged copies, and what a
+    // run cut short left was never recovered first - an Android .old, the only good copy, was then deleted. Under it
+    // first, as runPrepare: removeLeftovers. runPrepare's own runSetup: taken there already
+    StepLock lock;
+    if (!StepLock::here()) {
+        std::string at;
+        for (const std::string& r : roots) {
+            SDL_CreateDirectory(r.c_str()); // (as runPrepare: a game folder not made yet locked, not passed over)
+            if (lock.take(r + "cr2-prepare.lock")) {
+                at = r;
+                break;
+            }
+            if (lock.held) { // (another's: told, nothing touched - its staged copies are its own)
+                tell(g, trf("Another setup of {0} is running in {1}. Wait for it to end, then start {2} again.", {g.title, r, g.port}));
+                return false;
+            }
+        }
+        if (at.empty()) SDL_Log("setup: no lock can be taken in %s - going on without it (the folder can't be written, or takes no lock)", roots[0].c_str());
+        else if (!removeLeftovers(at)) { // (a copy it can't put back is the only one: kept, and no step runs)
+            tell(g, trf("A setup cut short left copies in {0} that can't be put back in place - they are kept. Start {1} again once the folder can be written.",
+                        {at, g.port}));
+            return false;
+        }
+    }
     staging() = roots[0] + ".picked/"; // (the picks handed over as URIs, copied in: gone when this ends)
     struct Tidy {
         ~Tidy() {
@@ -1450,6 +1554,15 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
                 // (all of them copied as <name>.part first - a step cut short leaves those alone, removed at the next -, then put
                 // in place; the files they replace kept aside (<name>.old) until the set is the game's, put back when it isn't)
                 std::vector<std::string> made, aside;
+                // (`to` kept aside as <to>.old. An .old there already is a set never finished - one cut short after its
+                // file was placed, before the check, or an undo that couldn't put it back: the .old the only good copy,
+                // `to` the file that replaced it - so put back over that first, as removeLeftovers does, then kept aside
+                // as any: not deleted, which left only the unchecked new file)
+                auto setAside = [](const std::string& to) {
+                    const std::string old = asideOf(to);
+                    if (exists(old) && !SDL_RenamePath(old.c_str(), to.c_str())) return false;
+                    return SDL_RenamePath(to.c_str(), old.c_str());
+                };
                 auto undo = [&] {
                     for (const std::string& m : made) SDL_RemovePath(m.c_str());
                     for (const std::string& o : aside) SDL_RenamePath(asideOf(o).c_str(), o.c_str());
@@ -1468,10 +1581,7 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
                     // this try's own, no original: set aside, it would take the real one's .old, and a failure put it back)
                     if (std::find(made.begin(), made.end(), to) != made.end()) continue;
                     bool cleared = true;
-                    if (exists(to)) {
-                        if (exists(asideOf(to))) SDL_RemovePath(asideOf(to).c_str());
-                        if ((cleared = SDL_RenamePath(to.c_str(), asideOf(to).c_str()))) aside.push_back(to);
-                    }
+                    if (exists(to) && (cleared = setAside(to))) aside.push_back(to);
                     if (!cleared || !SDL_RenamePath((to + ".part").c_str(), to.c_str())) {
                         undo();
                         for (const std::string& g2 : files) SDL_RemovePath((a + baseName(g2) + ".part").c_str());
@@ -1492,7 +1602,7 @@ bool runSetup(const SetupGame& g, const std::string& folder, const std::string& 
                             // (an earlier APK of that name - a setup's before - kept aside as the picks' replaced files are, not
                             // copied over: a copy that failed, or didn't make the set whole, removed it)
                             const bool had = exists(to);
-                            if (had && (SDL_RemovePath(asideOf(to).c_str()), !SDL_RenamePath(to.c_str(), asideOf(to).c_str()))) {
+                            if (had && !setAside(to)) {
                                 SDL_RemovePath((to + ".part").c_str());
                                 continue;
                             }
@@ -1935,70 +2045,6 @@ bool installDroppedPatch(const SetupGame& g, const std::string& folder, bool qui
 
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
 namespace {
-// runPrepare's lock: a file the system holds for this process alone and lets go of when it ends, however it
-// ends (a cancelled step's process is ended: no clean-up runs). Taken: no other step runs
-struct StepLock {
-#ifdef _WIN32
-    HANDLE h = INVALID_HANDLE_VALUE;
-    bool held = false; // (take's false: another run has it - else the folder can't be written)
-    bool take(const std::string& path) {
-        h = CreateFileW(fsPath(path).wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        held = h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
-        return h != INVALID_HANDLE_VALUE;
-    }
-    ~StepLock() {
-        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
-    }
-#else
-    int fd = -1;
-    bool held = false; // (take's false: another run has it - else the folder can't be written)
-    bool take(const std::string& path) {
-        fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-        held = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0;
-        return fd >= 0 && !held;
-    }
-    ~StepLock() {
-        if (fd >= 0) close(fd);
-    }
-#endif
-};
-// what a step cut short left half made in the game folder: the picks' .picked/, the copies' <name>.part, vita/.unpack/ -
-// and what it had put aside (<name>.old: publish's, the Android files'): put back where nothing took its place, else gone.
-// One that can't be put back where nothing took its place is the only copy: kept, and false - the step goes no further.
-// The Android files are one set (runSetup removes their .old only once the whole set is the game's), so an .old there
-// is a set never finished: each put back over the file that replaced it - not kept or dropped a file at a time, which
-// left a new APK with the old OBB and the old APK gone. The trilogy's shared vita/PCSG00457.part/ - another port's run
-// cut short too - first gives back the parts its list says it carried (CR2's own among them, another port's carry); those
-// that can't go back: the .part kept with them, and false
-bool removeLeftovers(const std::string& root) {
-    bool kept = true;
-    if (isDir(root + ".picked")) removeTree(root + ".picked/");
-    const std::string trilogyPart = root + "vita/PCSG00457.part/";
-    const bool uncarried = !realDir(trilogyPart) || putCarriedBack(trilogyPart, root + "vita/PCSG00457/", "", true);
-    if (!uncarried)
-        kept = false, std::printf("%s holds the other games' parts that can't be put back - it is kept; set up again once the folder can be written.\n", trilogyPart.c_str());
-    for (const char* kind : {"ios", "android", "vita", "translation"}) {
-        const std::string dir = root + kind + "/";
-        const bool set = std::string(kind) == "android";
-        int count = 0;
-        char** names = SDL_GlobDirectory(dir.c_str(), "*", 0, &count);
-        for (int k = 0; names && k < count; ++k) {
-            const std::string n = names[k], p = dir + n;
-            if (endsWith(n, ".old") && n.size() > 4 && (set || !exists(dir + n.substr(0, n.size() - 4)))) {
-                const std::string live = dir + n.substr(0, n.size() - 4);
-                if (!SDL_RenamePath(p.c_str(), live.c_str()))
-                    kept = false, std::printf("%s can't be put back as %s (%s) - it is kept; set up again once the folder can be written.\n", p.c_str(), baseName(live).c_str(), SDL_GetError());
-                continue;
-            }
-            if (!endsWith(n, ".part") && !endsWith(n, ".old") && n != ".unpack") continue;
-            if (!uncarried && withSlash(p) == trilogyPart) continue;
-            if (isDir(p)) removeTree(withSlash(p));
-            else SDL_RemovePath(p.c_str());
-        }
-        SDL_free(names);
-    }
-    return kept;
-}
 // the files of an Android release in a folder (the OBB, the APKs, an .xapk or .apks)
 std::string androidIn(const std::string& dir) {
     std::string files;

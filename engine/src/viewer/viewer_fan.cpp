@@ -4,6 +4,7 @@
 #include "viewer/viewer.hpp"
 
 #include <system_error>
+#include <unordered_set>
 
 namespace {
 
@@ -16,14 +17,19 @@ std::string utf8(const std::filesystem::path& p) {
     const auto s = p.u8string(); // (std::string, or C++20's std::u8string)
     return std::string(s.begin(), s.end());
 }
+// (a sample for the language's guess: the game's largest .dat is 262 KiB - data\battledata.dat -, its message
+// files less; one past kSampleMax is left out, not read whole - a stray big .dat in the folder costs nothing)
+constexpr size_t kSampleMax = size_t(4) << 20;
 bool readAll(const std::filesystem::path& p, std::vector<uint8_t>& out) {
+    std::error_code ec;
+    if (const auto size = std::filesystem::file_size(p, ec); ec || size > kSampleMax) return false;
     std::FILE* f = std::fopen(utf8(p).c_str(), "rb");
     if (!f) return false;
     out.clear();
     uint8_t buf[65536];
-    for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) out.insert(out.end(), buf, buf + n);
+    for (size_t n; out.size() <= kSampleMax && (n = std::fread(buf, 1, sizeof buf, f)) > 0;) out.insert(out.end(), buf, buf + n);
     std::fclose(f);
-    return true;
+    return out.size() <= kSampleMax;
 }
 // the game's files in a folder, at most six down: (path, file name in lower case), .dat and .img
 template <typename F> void eachFile(const std::string& folder, F&& f) {
@@ -51,7 +57,7 @@ std::string englishOf(const std::vector<uint8_t>& d, size_t limit = 4096) {
     if (stride < 8) return {};
     std::string out;
     for (uint32_t k = 0; k < n && out.size() < limit; ++k)
-        for (size_t c = size_t(strings) + u32(records + k * stride + 4); c < d.size() && d[c]; ++c) out += char(d[c]);
+        for (size_t c = size_t(strings) + u32(records + k * stride + 4); c < d.size() && d[c] && out.size() < limit; ++c) out += char(d[c]);
     return out;
 }
 bool codeLike(const std::string& n) { // ("ru", "pt-BR", "zh-Hans")
@@ -105,13 +111,22 @@ bool Viewer::openFanTranslation(const std::string& given, const std::vector<std:
     fan = FanSource();
     auto open = [&](const std::string& folder) {
         std::unordered_map<std::string, std::string> files;
+        std::unordered_set<std::string> exact; // (keys a file matched by its own folders: a match by its name alone can't take one)
         size_t extra = 0;
         eachFile(folder, [&](const std::filesystem::path& p, const std::string& name) {
             // the archive's name: its folders as they are, else the archive's message\, data\, images\ by its name
             std::string rel = lower(utf8(p.lexically_relative(u8(folder))));
             for (char& c : rel) c = c == '/' ? '\\' : c;
-            for (const std::string& n : {rel, "message\\" + name, "data\\" + name, "images\\" + name, name})
-                if (archive.contains(n)) return void(files[cr2::MvglArchive::key(n)] = utf8(p));
+            // (the folders' order is the file system's: an exact path wins over a name's match - a backup\ copy
+            // can't replace message\'s -, and of two the same kind, the first path by name)
+            const std::string names[] = {rel, "message\\" + name, "data\\" + name, "images\\" + name, name};
+            for (const std::string& n : names) {
+                if (!archive.contains(n)) continue;
+                const std::string k = cr2::MvglArchive::key(n), path = utf8(p);
+                const auto [at, fresh] = files.try_emplace(k, path);
+                if (&n == &names[0] ? exact.insert(k).second || path < at->second : !exact.count(k) && path < at->second) at->second = path;
+                return;
+            }
             ++extra;
         });
         if (files.empty()) return false;
@@ -147,8 +162,12 @@ void Viewer::applyFanText() {
     archive.setOverlay(fanApplied ? fan.files : std::unordered_map<std::string, std::string>());
     messageFiles.clear(); // (the names, the announcements: read again)
     int redrawn = 0;
-    for (auto& [name, t] : textures) // (the art it redrew: the translation's, or the game's again)
-        if (t.id && fan.files.count(cr2::MvglArchive::key("images\\" + name + ".img"))) reloadTexture(name, t), ++redrawn;
+    for (auto it = textures.begin(); it != textures.end();) { // (the art it redrew: the translation's, or the game's again)
+        auto& [name, t] = *it;
+        if (!fan.files.count(cr2::MvglArchive::key("images\\" + name + ".img"))) ++it;
+        else if (t.id) reloadTexture(name, t), ++redrawn, ++it;
+        else it = textures.erase(it); // (none could be made from the other's picture - a bad .img: tried again when asked for)
+    }
     SDL_Log("fan translation %s: %d textures replaced", fanApplied ? "on" : "off", redrawn);
 }
 

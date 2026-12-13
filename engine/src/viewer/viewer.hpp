@@ -605,6 +605,7 @@ struct Viewer {
     void drawResidents(const float* mvp);
     std::vector<std::string> shownGimmicks;
     std::vector<std::string> gimmickIds; // (the figures' gimmicks: the script's names for them)
+    std::vector<std::string> gimmickNames; // (and their joints' names - shownGimmicks' less those whose figure didn't load)
     std::vector<int> gimmickSerial;      // (the event motion each has loaded: its SetMotion's count)
     struct Facing {
         int serial = 0;
@@ -1665,8 +1666,9 @@ struct Viewer {
     // one settings.ini line (key=value) onto the settings: false where it isn't one (loadSettings's, --set's)
     bool applySettingLine(const std::string& line, bool* kindSeen = nullptr);
     // --set's keys and their lines as the run began (noteRunOnlySettings): while a setting is still that, settings.ini
-    // keeps its own line for it when it's written - changed in Options, the new one is saved
-    std::map<std::string, std::string> runOnlySettings;
+    // keeps its own line for it when it's written - changed in Options, the new one is saved, and the key is the
+    // player's from then (saveSettings drops it: changed back to --set's value, that is saved too)
+    mutable std::map<std::string, std::string> runOnlySettings;
     void noteRunOnlySettings();
     std::string settingsLines() const;
     // SDL's pref path (DuIslingr/CR2-U); `make` false: where it is, without making it ("" unknown)

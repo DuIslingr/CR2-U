@@ -1,0 +1,157 @@
+// The Prequel Trilogy's vita/PCSG00457/ shared with the other ports (one game folder: an AppImage's, /Applications):
+// a CR2 Vita setup keeps CR1-U's, CRO-U's and CR3-U's folders and programs there and lists them in
+// PCSG00457.carried while they are in its staged copy, a publish that fails puts them back, a run cut short is
+// recovered from that list alone (any game's, CR2's own too; no list - nothing put in place), a lone PCSG00457.old
+// goes back before the carry, a stale list never outlives a setup, and a PCSG00457/ without CR2 in it isn't CR2's
+// copy. Synthetic files alone, in a temp folder; the setup answered as --prepare answers it (no windows)
+#include "viewer/setup.hpp"
+#include "assets/release.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+int main() {
+    namespace fs = std::filesystem;
+    int problems = 0;
+    auto check = [&](bool ok, const char* what) {
+        if (!ok) ++problems, std::printf("vita shared FAILED: %s\n", what);
+    };
+    std::error_code ec;
+    const fs::path root = fs::temp_directory_path() / ("cr2-vita-shared-" + std::to_string(SDL_GetTicksNS()));
+    const std::string game = (root / "game").u8string() + "/", v = game + "vita/", t = v + "PCSG00457/", part = v + "PCSG00457.part/";
+    const auto put = [&](const std::string& path) { // (by the path as the filesystem takes it: a UTF-8 temp folder on Windows)
+        fs::create_directories(fs::u8path(path).parent_path(), ec);
+        std::ofstream f(fs::u8path(path), std::ios::binary);
+        f << 'x';
+        if (!f) ++problems, std::printf("vita shared FAILED: fixture %s not written\n", path.c_str());
+    };
+    const auto has = [](const std::string& path) {
+        std::error_code e;
+        return fs::exists(fs::symlink_status(fs::u8path(path), e));
+    };
+    const auto move = [&](const std::string& from, const std::string& to) { fs::rename(fs::u8path(from), fs::u8path(to), ec); };
+    const auto noSlash = [](std::string p) { return p.pop_back(), p; };
+    cr2::SetupGame g; // (CR2-U's, as main.cpp's cr2SetupGame: the Vita copy alone)
+    g.title = "Chaos Rings II", g.port = "CR2-U", g.vitaId = "PCSG00498", g.trilogyDir = "CR2", g.trilogyAddon = "DIESEL2000ADDCON";
+    g.oneRelease = true, g.vitaProgram = true; // (CR2.self read: a synthetic one isn't encrypted - nothing to decrypt)
+    g.iosOk = g.androidOk = [](const std::string&) { return false; };
+    g.vitaOk = [](const std::string& p) {
+        for (const char* rel : {"CR2/resources/CRDB.psp2.mvgl", "resources/CRDB.psp2.mvgl"})
+            if (SDL_GetPathInfo((p + rel).c_str(), nullptr)) return true;
+        return false;
+    };
+    // (main.cpp's haveCopy: the archive a start would find)
+    const auto haveCopy = [](const std::string& r) { return !cr2::defaultArchive(std::vector<std::string>{r}).empty(); };
+    const auto prepare = [&](const std::string& copy, const std::string& folder) { // (--prepare: its leftovers swept first)
+        fs::remove(fs::u8path(folder + "cr2-setup.done"), ec);
+        return cr2::runPrepare(g, copy, folder, "", haveCopy);
+    };
+    const auto listed = [&](const char* entries) { // (the carry's list, as a setup writes it before its first move)
+        std::ofstream f(fs::u8path(v + "PCSG00457.carried"), std::ios::binary);
+        f << entries;
+    };
+    const auto others = [&] {
+        return has(t + "CR1/marker.txt") && has(t + "CR1.self") && has(t + "CR1.elf") && has(t + "CRO/marker.txt") && has(t + "CR3.self");
+    };
+    const auto clean = [&] { return !has(part) && !has(v + "PCSG00457.old") && !has(v + "PCSG00457.carried"); };
+    // a decrypted trilogy dump: CR2 with other games' parts in it too
+    const std::string dump = (root / "dump").u8string() + "/", d = dump + "app/PCSG00457/";
+    for (const char* f : {"CR2/resources/CRDB.psp2.mvgl", "CR2.self", "CR1/dump.txt", "CRO.elf", "sce_sys/param.sfo"}) put(d + f);
+    // runSetup's own answers (Vita, the dump's folder - one release is the game: done once it is in), one set a run
+#ifdef CR_HAVE_LIBARCHIVE
+    const std::string once = "3;1;" + dump; // (a folder, not an archive)
+#else
+    const std::string once = "3;" + dump;
+#endif
+    const std::string answers = once + ";" + once + ";" + once + ";" + once;
+    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "CRU_SETUP_ANSWERS", answers.c_str(), true);
+    cr2::SetupResult out;
+
+    // the other ports' copies, and CR2's older one, in the shared trilogy folder: carried, then published with it
+    for (const char* f : {"CR1/marker.txt", "CR1.self", "CR1.elf", "CRO/marker.txt", "CR3.self", "CR2/old.txt", "sce_sys/old.txt"}) put(t + f);
+    check(cr2::runSetup(g, game, "", out) && out.vita == t + "CR2/", "the Vita setup from the dump, this game's folder in the trilogy's");
+    check(has(t + "CR2/resources/CRDB.psp2.mvgl") && !has(t + "CR2/old.txt"), "CR2's own copy replaced");
+    check(others(), "CR1's, CRO's and CR3's folders and programs carried along");
+    check(!has(t + "CR1/dump.txt") && !has(t + "CRO.elf"), "the dump's other games not copied in");
+    check(clean(), "nothing staged, set aside or listed left");
+
+    // installVita's own recovery: a .part a cut-short run left, CRO carried into it (listed) beside its partial CR2
+    put(part + "CR2/partial.txt"), listed("CRO\n"), move(t + "CRO", part + "CRO");
+    check(cr2::runSetup(g, game, "", out) && others(), "the next setup puts the carried parts back first");
+    check(has(t + "CR2/resources/CRDB.psp2.mvgl") && !has(t + "CR2/partial.txt") && clean(), "the partial copy dropped, no list left");
+
+    // a lone PCSG00457.old (cut short between publish's two renames): put back before the carry, the others with it
+    move(noSlash(t), v + "PCSG00457.old");
+    check(cr2::runSetup(g, game, "", out) && others() && has(t + "CR2/resources/CRDB.psp2.mvgl") && clean(), "a lone .old: the others kept");
+
+    // ... with the .part beside it: the listed parts go back into the .old, then the .old into place
+    put(part + "CR2/resources/CRDB.psp2.mvgl"), listed("CR1.self\n"), move(t + "CR1.self", part + "CR1.self");
+    move(noSlash(t), v + "PCSG00457.old");
+    check(cr2::runSetup(g, game, "", out) && others() && clean(), "a .part and a lone .old: the carried parts back, then carried again");
+
+#ifndef _WIN32
+    // a publish that fails (a stale PCSG00457.old that can't be removed - its rename onto it refused): the carried put back
+    {
+        const std::string locked = v + "PCSG00457.old/locked/";
+        put(locked + "x"), put(t + "CR2/before.txt");
+        fs::permissions(fs::u8path(locked), fs::perms::owner_read | fs::perms::owner_exec, ec);
+        const bool held = !std::ofstream(fs::u8path(locked + "probe")).good(); // (as root, nothing is held: the case can't be made)
+        if (held) {
+            check(prepare(dump, game) == 1, "a publish that fails: the setup fails as the folder's");
+            check(others() && has(t + "CR2/before.txt"), "a failed publish: the others put back, the copy there before kept");
+            check(!has(part) && !has(v + "PCSG00457.carried"), "a failed publish: nothing staged or listed left");
+        } else std::printf("vita shared: the failed-publish case skipped (permissions not enforced here)\n");
+        fs::permissions(fs::u8path(locked), fs::perms::owner_all, ec);
+        fs::remove_all(fs::u8path(v + "PCSG00457.old"), ec), fs::remove(fs::u8path(t + "CR2/before.txt"), ec);
+    }
+#endif
+
+    // --prepare's sweep, another port's (CRO-U's) carry cut short: CR1, CR2's own and CR3.self listed and carried, its
+    // new CRO staged beside them - the listed go back, the staged CRO (its place taken) goes with the .part
+    put(part + "CRO/new.txt"), listed("CR1\nCR2\nCR3.self\n");
+    move(t + "CR1", part + "CR1"), move(t + "CR2", part + "CR2"), move(t + "CR3.self", part + "CR3.self");
+    check(prepare("", game) == 0 && others() && has(t + "CR2/resources/CRDB.psp2.mvgl"), "another port's carry put back, CR2's own too");
+    check(has(t + "CRO/marker.txt") && !has(t + "CRO/new.txt") && clean(), "its staged copy dropped, no list left");
+
+    // ... cut short before any carry (mid-copy): no list - its staged copy, partial perhaps, never put in place, even
+    // where that place is empty
+    fs::remove(fs::u8path(t + "CR3.self"), ec);
+    put(part + "CR3.self"), put(part + "CR2.elf");
+    check(prepare("", game) == 0 && !has(t + "CR3.self") && !has(t + "CR2.elf") && clean(), "an unlisted staged copy left out of place");
+    put(t + "CR3.self");
+
+    // ... a list naming what isn't a trilogy entry (a path, another name): never read as one
+    put(part + "eboot.bin"), listed("eboot.bin\n../eboot.bin\n/eboot.bin\nCR1/../eboot.bin\n");
+    check(prepare("", game) == 0 && !has(t + "eboot.bin") && !has(v + "eboot.bin") && clean(), "only a trilogy entry's name is read from the list");
+
+    // ... cut short between publish's two renames: the copy aside as PCSG00457.old, a carried part in the .part
+    fs::create_directories(fs::u8path(part), ec);
+    listed("CR1.elf\n"), move(t + "CR1.elf", part + "CR1.elf"), move(noSlash(t), v + "PCSG00457.old");
+    check(prepare("", game) == 0 && others() && has(t + "CR2/resources/CRDB.psp2.mvgl") && clean(), "carried parts back into the .old, the .old into place");
+
+    // a list an earlier run couldn't remove, in a fresh game folder (no PCSG00457/): gone after a setup with nothing to carry
+    {
+        const std::string solo = (root / "solo").u8string() + "/";
+        put(solo + "vita/PCSG00457.carried");
+        check(prepare(dump, solo) == 0 && has(solo + "vita/PCSG00457/CR2/resources/CRDB.psp2.mvgl"), "the setup in a fresh folder");
+        check(!has(solo + "vita/PCSG00457.carried"), "a stale list cleared by a setup with nothing to carry");
+    }
+
+    // whose copy vita/ holds: a PCSG00457/ without CR2 in it isn't CR2's
+    {
+        const std::string other = (root / "other").u8string() + "/";
+        for (const char* f : {"CR1/resources/CRDB.psp2.mvgl", "CRO/resources/CRDB.psp2.mvgl", "CR3.self", "CR1.self"}) put(other + "vita/PCSG00457/" + f);
+        check(!haveCopy(other), "the other games' trilogy folder isn't CR2's copy");
+        check(prepare("", other) == 2, "--prepare with no copy given: none there");
+        put(other + "vita/PCSG00457/CR2/resources/CRDB.psp2.mvgl");
+        check(haveCopy(other), "with CR2's folder in it, it is");
+    }
+    fs::remove_all(root, ec);
+    std::printf("vita shared: %d problems\n", problems);
+    return problems ? 1 : 0;
+}

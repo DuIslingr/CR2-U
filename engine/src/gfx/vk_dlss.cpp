@@ -203,6 +203,8 @@ bool Dlss::evaluate(VkCommandBuffer cmd, const DlssInputs& in) {
     NVSDK_NGX_Parameter* params = static_cast<NVSDK_NGX_Parameter*>(params_);
     const float ratio = float(in.outW) / float(std::max(in.renderW, 1));
     const int q = int(quality(ratio));
+    if (in.renderW == failedW_ && in.renderH == failedH_ && in.outW == failedOutW_ && in.outH == failedOutH_ && q == failedQuality_)
+        return false; // (refused at these sizes: the caller's blit, without asking NGX again each frame)
     if (!feature_ || featureW_ != in.renderW || featureH_ != in.renderH || featureOutW_ != in.outW ||
         featureOutH_ != in.outH || featureQuality_ != q) {
         if (feature_) {
@@ -220,8 +222,9 @@ bool Dlss::evaluate(VkCommandBuffer cmd, const DlssInputs& in) {
         cp.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes; // LDR, unjittered MVs, 0 = near
         NVSDK_NGX_Handle* h = nullptr;
         if (NVSDK_NGX_FAILED(NGX_VULKAN_CREATE_DLSS_EXT1(device_, cmd, 1, 1, &h, params, &cp)) || !h) {
-            problem_ = "DLSS couldn't start at this resolution";
-            SDL_Log("DLSS: %s (%dx%d -> %dx%d)", problem_.c_str(), in.renderW, in.renderH, in.outW, in.outH);
+            // (this size alone: problem_ would rule DLSS out for good, and a working size never be tried again)
+            failedW_ = in.renderW, failedH_ = in.renderH, failedOutW_ = in.outW, failedOutH_ = in.outH, failedQuality_ = q;
+            SDL_Log("DLSS: couldn't start at this resolution (%dx%d -> %dx%d)", in.renderW, in.renderH, in.outW, in.outH);
             return false;
         }
         feature_ = h;
@@ -258,8 +261,8 @@ bool Dlss::evaluate(VkCommandBuffer cmd, const DlssInputs& in) {
     ep.InMVScaleY = float(in.renderH);
     ep.InFrameTimeDeltaInMsec = in.deltaMs;
     if (NVSDK_NGX_FAILED(NGX_VULKAN_EVALUATE_DLSS_EXT(cmd, static_cast<NVSDK_NGX_Handle*>(feature_), params, &ep))) {
-        problem_ = "DLSS failed to run";
-        SDL_Log("DLSS: %s", problem_.c_str());
+        failedW_ = in.renderW, failedH_ = in.renderH, failedOutW_ = in.outW, failedOutH_ = in.outH, failedQuality_ = q;
+        SDL_Log("DLSS: failed to run (%dx%d -> %dx%d)", in.renderW, in.renderH, in.outW, in.outH);
         return false;
     }
     return true;

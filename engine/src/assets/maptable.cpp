@@ -35,6 +35,9 @@ bool findMapTable(const std::vector<uint8_t>& d, std::vector<MapInfo>& out) {
         m.figure2 = d[at + 0x17] != 0;
         out.push_back(std::move(m));
     }
+    // the table runs to a record that isn't one; a file that ends inside it (a cut-off copy) is not the
+    // table - the next candidate is tried rather than a part of it taken
+    if (at + 0x18 > d.size()) out.clear();
     return !out.empty();
 }
 
@@ -74,10 +77,11 @@ std::vector<std::string> mapTableCandidates(const std::string& archivePath) {
     if (up != std::string::npos) {
         const std::string parent = dir.substr(0, up);
         const size_t up2 = parent.find_last_of("/\\");
-        if (up2 != std::string::npos) { // <app>/CR2/resources/: the Prequel Trilogy's CR2.self, else the game's eboot.bin - each
-            // decrypted (<name>.elf: the first start's setup's, from an encrypted one) first
-            for (const char* n : {"/CR2.elf", "/CR2.self", "/eboot.elf", "/eboot.bin"}) out.push_back(parent.substr(0, up2) + n);
-        }
+        // <app>/CR2/resources/: the Prequel Trilogy's CR2.self, else the game's eboot.bin - each decrypted
+        // (<name>.elf: the first start's setup's, from an encrypted one) first. A relative "CR2/resources/..."
+        // has the working folder as its <app>.
+        const std::string app = up2 == std::string::npos ? "." : parent.substr(0, up2);
+        for (const char* n : {"/CR2.elf", "/CR2.self", "/eboot.elf", "/eboot.bin"}) out.push_back(app + n);
     }
     return out;
 }

@@ -242,8 +242,34 @@ int materialOf(const cgltf_material* m) {
     return -1;
 }
 
+// a buffer view inside its loaded buffer (cgltf_load_buffers checks the buffers, not their views)
+bool viewFits(const cgltf_buffer_view* v) {
+    return v && v->buffer && v->buffer->data && v->offset <= v->buffer->size && v->size <= v->buffer->size - v->offset;
+}
+
+// An accessor read as it is, `need` elements of it: dense (cgltf_accessor_read_float refuses a sparse one
+// and leaves its output as it was), its elements inside its view, the view inside its buffer. The
+// cgltf_accessor_read_* functions check none of that, not even the index against the count.
+bool readable(const cgltf_accessor* a, size_t need) {
+    if (!a || a->is_sparse || a->count < need) return false;
+    if (!a->buffer_view || !a->count) return true; // (no view: zeros, the spec's rule)
+    if (!viewFits(a->buffer_view)) return false;
+    size_t comp = 0;
+    switch (a->component_type) {
+    case cgltf_component_type_r_8: case cgltf_component_type_r_8u: comp = 1; break;
+    case cgltf_component_type_r_16: case cgltf_component_type_r_16u: comp = 2; break;
+    case cgltf_component_type_r_32u: case cgltf_component_type_r_32f: comp = 4; break;
+    default: return false;
+    }
+    if (a->type == cgltf_type_mat2 || a->type == cgltf_type_mat3) return false; // (padded columns; none read here)
+    const size_t element = cgltf_num_components(a->type) * comp, size = a->buffer_view->size;
+    if (!element || a->offset > size || element > size - a->offset) return false;
+    return a->count == 1 || (a->stride && a->count - 1 <= (size - a->offset - element) / a->stride);
+}
+
 bool imageBytes(const cgltf_image* img, const std::string& dir, std::vector<uint8_t>& out) {
     if (img->buffer_view && img->buffer_view->buffer && img->buffer_view->buffer->data) {
+        if (!viewFits(img->buffer_view)) return false;
         const uint8_t* p = static_cast<const uint8_t*>(img->buffer_view->buffer->data) + img->buffer_view->offset;
         out.assign(p, p + img->buffer_view->size);
         return true;
@@ -450,10 +476,15 @@ bool exportFigureGlb(const FigureExport& in, const std::string& path, std::strin
                     }
                     const float* v = kind == 0 ? t.t : kind == 1 ? t.r : t.s;
                     const float* rv = kind == 0 ? rest[j].t : kind == 1 ? rest[j].r : rest[j].s;
+                    // (a rotation: q and -q are the same one, but as a whole - per component, +90 and -90
+                    // degrees about an axis would look alike)
+                    bool same = true, negated = kind == 1;
                     for (int c = 0; c < comps; ++c) {
                         out[size_t(f) * size_t(comps) + size_t(c)] = v[c];
-                        if (std::fabs(v[c] - rv[c]) > 1e-4f && !(kind == 1 && std::fabs(std::fabs(v[c]) - std::fabs(rv[c])) < 1e-4f)) moves = true;
+                        if (std::fabs(v[c] - rv[c]) > 1e-4f) same = false;
+                        if (std::fabs(v[c] + rv[c]) > 1e-4f) negated = false;
                     }
+                    if (!same && !negated) moves = true;
                 }
                 if (!moves) continue;
                 if (input < 0) {
@@ -491,8 +522,8 @@ bool exportFigureGlb(const FigureExport& in, const std::string& path, std::strin
     u32(uint32_t(w.bin.size())), u32(0x004E4942);
     glb.insert(glb.end(), w.bin.begin(), w.bin.end());
     std::FILE* f = std::fopen(path.c_str(), "wb");
-    const bool written = f && std::fwrite(glb.data(), 1, glb.size(), f) == glb.size();
-    if (f) std::fclose(f);
+    bool written = f && std::fwrite(glb.data(), 1, glb.size(), f) == glb.size();
+    if (f && std::fclose(f) != 0) written = false; // (the last buffered bytes are written by the close)
     if (!written) return fail(error, "can't write " + path);
     st.bytes = glb.size();
     if (stats) *stats = st;
@@ -578,11 +609,14 @@ bool applyFigureReplacement(Geom& geom, const Skeleton& skeleton, const std::str
         const cgltf_skin* sk = node->skin;
         std::vector<M4> jointMatrix;
         std::vector<int> jointNode;
+        if (sk && skinnedFigure && sk->inverse_bind_matrices && !readable(sk->inverse_bind_matrices, sk->joints_count))
+            return fail(error, "its inverse bind matrices don't fit its buffers");
         if (sk && skinnedFigure)
             for (size_t j = 0; j < sk->joints_count; ++j) {
                 float jw[16], ibm[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
                 cgltf_node_transform_world(sk->joints[j], jw);
-                if (sk->inverse_bind_matrices) cgltf_accessor_read_float(sk->inverse_bind_matrices, j, ibm, 16);
+                if (sk->inverse_bind_matrices && !cgltf_accessor_read_float(sk->inverse_bind_matrices, j, ibm, 16))
+                    return fail(error, "its inverse bind matrices can't be read");
                 int jn = jointOf(sk->joints[j], n);
                 if (jn < 0) ++st.unmatchedJoints, jn = 0;
                 jointNode.push_back(jn);
@@ -600,6 +634,17 @@ bool applyFigureReplacement(Geom& geom, const Skeleton& skeleton, const std::str
                 if (close(skin[size_t(jn)]) || close(exported[size_t(jn)])) c = M4();
                 jointMatrix.push_back(c);
             }
+        // A vertex on no joint takes the node's transform (and its carrier joint's skinning undone) as it is:
+        // its normals take the inverse transpose (a non-uniform scale keeps them perpendicular), and a
+        // mirroring one (determinant below 0) turns the faces' winding round (glTF's rule for a node).
+        M4 rigid = world;
+        if (carrier >= 0 && undo[size_t(carrier)]) rigid = skinInverse[size_t(carrier)] * world;
+        const bool rigidMirrors = rigid.det3() < 0, rigidNormals = rigid.invertible();
+        const M4 rigidInverse = rigid.inverse();
+        auto rigidNormal = [&](const float* p, float* o) {
+            if (!rigidNormals) return rigid.vector(p, o);
+            for (int r = 0; r < 3; ++r) o[r] = rigidInverse.m[r * 4] * p[0] + rigidInverse.m[r * 4 + 1] * p[1] + rigidInverse.m[r * 4 + 2] * p[2];
+        };
         for (size_t pi = 0; pi < node->mesh->primitives_count; ++pi) {
             const cgltf_primitive& prim = node->mesh->primitives[pi];
             if (prim.type != cgltf_primitive_type_triangles) continue;
@@ -620,9 +665,15 @@ bool applyFigureReplacement(Geom& geom, const Skeleton& skeleton, const std::str
             if (!position || !position->count) continue;
             const size_t nv = position->count;
             const bool useSkin = !jointMatrix.empty() && joints && weights && joints->count == nv && weights->count == nv;
+            // every attribute it reads, one per vertex and inside its buffer (the vertex loop follows POSITION's count)
+            for (const cgltf_accessor* a : {position, normal, tangent, uv0, uv1, colour})
+                if (a && !readable(a, nv)) return fail(error, "its vertex attributes don't match its positions or don't fit its buffers");
+            if (useSkin && (!readable(joints, nv) || !readable(weights, nv))) return fail(error, "its joints or weights don't fit its buffers");
+            if (prim.indices && !readable(prim.indices, prim.indices->count)) return fail(error, "its indices don't fit its buffers");
             // the material: the one it names (or the figure's first), a copy for pictures of its own
             int mat = materialOf(prim.material);
             if (mat < 0 || size_t(mat) >= geom.materials.size()) mat = geom.meshes.empty() ? 0 : int(geom.meshes[0].material);
+            if (mat < 0 || size_t(mat) >= geom.materials.size()) return fail(error, "the figure has no material to give it");
             uint32_t material = uint32_t(mat);
             if (prim.material && size_t(mat) < geom.materials.size()) {
                 std::string colourName, normalName;
@@ -647,18 +698,19 @@ bool applyFigureReplacement(Geom& geom, const Skeleton& skeleton, const std::str
                 uvb(uv1 ? nv * 2 : 0), col(colour ? nv * 4 : 0);
             std::vector<std::array<std::pair<int, float>, 4>> inf(nv);
             std::vector<int> infCount(nv, 0);
+            bool read = true; // (false: an accessor of a type it can't be read as - left out, not taken as zeros)
             for (size_t v = 0; v < nv; ++v) {
                 float p[3] = {0, 0, 0}, nn[3] = {0, 0, 1}, tt[4] = {1, 0, 0, 1};
-                cgltf_accessor_read_float(position, v, p, 3);
-                if (normal) cgltf_accessor_read_float(normal, v, nn, 3);
-                if (tangent) cgltf_accessor_read_float(tangent, v, tt, 4);
+                read = cgltf_accessor_read_float(position, v, p, 3) && read;
+                if (normal) read = cgltf_accessor_read_float(normal, v, nn, 3) && read;
+                if (tangent) read = cgltf_accessor_read_float(tangent, v, tt, 4) && read;
                 float op[3] = {0, 0, 0}, on[3] = {0, 0, 0}, ot[3] = {0, 0, 0};
                 int count = 0;
                 if (useSkin) {
                     cgltf_uint jv[4] = {0, 0, 0, 0};
                     float wv[4] = {0, 0, 0, 0}, sum = 0;
-                    cgltf_accessor_read_uint(joints, v, jv, 4);
-                    cgltf_accessor_read_float(weights, v, wv, 4);
+                    read = cgltf_accessor_read_uint(joints, v, jv, 4) && read;
+                    read = cgltf_accessor_read_float(weights, v, wv, 4) && read;
                     for (int k = 0; k < 4; ++k) {
                         if (wv[k] <= 0 || jv[k] >= jointMatrix.size()) continue;
                         float q[3];
@@ -685,14 +737,13 @@ bool applyFigureReplacement(Geom& geom, const Skeleton& skeleton, const std::str
                 if (count == 0) { // without a skin: on the node's joint (rigid), else where it stands
                     float q[3];
                     world.point(p, q);
-                    world.vector(nn, on);
+                    rigidNormal(nn, on);
                     world.vector(tt, ot);
                     std::memcpy(op, q, sizeof q);
                     if (carrier >= 0) {
                         const M4& back = undo[size_t(carrier)] ? skinInverse[size_t(carrier)] : M4();
                         back.point(q, op);
                         float t1[3];
-                        back.vector(on, t1), std::memcpy(on, t1, sizeof t1);
                         back.vector(ot, t1), std::memcpy(ot, t1, sizeof t1);
                         inf[v][0] = {carrier, 1.0f}, count = 1;
                     }
@@ -701,11 +752,11 @@ bool applyFigureReplacement(Geom& geom, const Skeleton& skeleton, const std::str
                 std::memcpy(&pos[v * 3], op, sizeof op);
                 if (normal) normalise(on), std::memcpy(&nrm[v * 3], on, sizeof on);
                 if (tangent) normalise(ot), std::memcpy(&tan[v * 3], ot, sizeof ot), handed[v] = tt[3] < 0 ? -1.0f : 1.0f;
-                if (uv0) cgltf_accessor_read_float(uv0, v, &uv[v * 2], 2);
-                if (uv1) cgltf_accessor_read_float(uv1, v, &uvb[v * 2], 2);
+                if (uv0) read = cgltf_accessor_read_float(uv0, v, &uv[v * 2], 2) && read;
+                if (uv1) read = cgltf_accessor_read_float(uv1, v, &uvb[v * 2], 2) && read;
                 if (colour) {
                     float c[4] = {1, 1, 1, 1};
-                    cgltf_accessor_read_float(colour, v, c, colour->type == cgltf_type_vec3 ? 3 : 4);
+                    read = cgltf_accessor_read_float(colour, v, c, colour->type == cgltf_type_vec3 ? 3 : 4) && read;
                     std::memcpy(&col[v * 4], c, sizeof c);
                 }
             }
@@ -714,8 +765,11 @@ bool applyFigureReplacement(Geom& geom, const Skeleton& skeleton, const std::str
                 for (size_t k = 0; k < prim.indices->count; ++k) idx.push_back(uint32_t(std::min<size_t>(cgltf_accessor_read_index(prim.indices, k), nv - 1)));
             else
                 for (size_t k = 0; k < nv; ++k) idx.push_back(uint32_t(k));
+            if (!read) return fail(error, "its vertex data can't be read (sparse, compressed or of the wrong type)");
             idx.resize(idx.size() / 3 * 3);
             if (idx.empty()) continue;
+            if (!useSkin && rigidMirrors)
+                for (size_t t = 0; t < idx.size(); t += 3) std::swap(idx[t + 1], idx[t + 2]);
             // normals from the faces when it has none; tangents (for a normal map) from the UVs
             if (nrm.empty()) {
                 nrm.assign(nv * 3, 0.0f);

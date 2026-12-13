@@ -60,7 +60,8 @@ public:
     bool evaluate(VkCommandBuffer cmd, const Fsr4Inputs& in);
 
 private:
-    bool createContext(int renderW, int renderH, int outW, int outH);
+    // (sizeOnly: a size refused is that size's alone - problem_, FSR 4 out for good, left as it is)
+    bool createContext(int renderW, int renderH, int outW, int outH, bool sizeOnly = false);
     void destroyContext();
 
     VkDevice device_ = VK_NULL_HANDLE;
@@ -71,6 +72,7 @@ private:
     void* fn_ = nullptr;      // the API's five entry points (ffxFunctions*)
     void* context_ = nullptr; // ffxContext
     int ctxRenderW_ = 0, ctxRenderH_ = 0, ctxOutW_ = 0, ctxOutH_ = 0;
+    int failedRenderW_ = 0, failedRenderH_ = 0, failedOutW_ = 0, failedOutH_ = 0; // (the sizes refused: the blit, until they change)
     // (the feature blocks chained into the device's creation: they live as long as this)
     VkPhysicalDeviceVulkan11Features f11_{};
     VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR derivatives_{};

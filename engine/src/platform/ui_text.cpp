@@ -219,7 +219,10 @@ std::string trf(const char* pattern, std::initializer_list<std::string> args) {
             size_t j = i + 1;
             while (j < p.size() && p[j] >= '0' && p[j] <= '9') ++j;
             if (j > i + 1 && j < p.size() && p[j] == '}') {
-                const size_t k = size_t(std::stoul(p.substr(i + 1, j - i - 1)));
+                // (read here, not with std::stoul: a translation's "{99999999999999999999}" threw out_of_range;
+                // any number past the arguments stays literal, as {999} does)
+                size_t k = 0;
+                for (size_t d = i + 1; d < j && k <= a.size(); ++d) k = k * 10 + size_t(p[d] - '0');
                 if (k < a.size()) {
                     out += a[k];
                     i = j;

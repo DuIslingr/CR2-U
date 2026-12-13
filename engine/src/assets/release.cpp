@@ -163,6 +163,7 @@ uint64_t le64(const uint8_t* p) { return uint64_t(le32(p)) | uint64_t(le32(p + 4
 struct ZipItem {
     std::string name;
     uint16_t method = 0;
+    uint32_t crc = 0; // (the central directory's CRC-32 of the unpacked bytes)
     uint64_t packed = 0, size = 0, local = 0;
 };
 // a zip's central directory, zip64 too (an .xapk with the OBB in it can pass 4 GB)
@@ -191,6 +192,7 @@ bool zipList(std::FILE* f, std::vector<ZipItem>& out) {
         if (p + 46 + nameLen + extraLen > d.size()) break;
         ZipItem e;
         e.method = le16(&d[p + 10]);
+        e.crc = le32(&d[p + 16]);
         e.packed = le32(&d[p + 20]), e.size = le32(&d[p + 24]), e.local = le32(&d[p + 42]);
         e.name.assign(reinterpret_cast<const char*>(&d[p + 46]), nameLen);
         for (size_t x = p + 46 + nameLen, xe = x + extraLen; x + 4 <= xe;) { // (zip64's extra: the fields that overflowed, in order)
@@ -240,6 +242,44 @@ std::vector<ZipItem> bundleParts(const std::string& bundle) {
     return out;
 }
 
+// An entry's name as a file in unpacked/: its last part, and only a plain name - not "", "." or "..",
+// nor one with a drive ("C:x.apk" joined to a path on Windows replaces it, out of unpacked/)
+std::string unpackedName(const std::string& entry) {
+    const std::string n = baseOf(entry);
+    if (n.empty() || n == "." || n == ".." || n.find(':') != std::string::npos) return {};
+    return n;
+}
+
+// An unpacked part made from this entry before: its size, and (with zlib) its bytes the entry's CRC -
+// noted in <part>.crc at its unpacking, else read through once and then noted. By the size alone, a
+// bundle replaced by another release's left the old OBB / APK in use (the APK's audio table then
+// describing another OBB).
+bool unpackedBefore(const fs::path& to, const ZipItem& e) {
+    std::error_code ec;
+    if (!fs::exists(to, ec) || fs::file_size(to, ec) != e.size || ec) return false;
+#ifdef CR2_HAVE_ZLIB
+    const std::string stamp = to.string() + ".crc";
+    unsigned noted = 0;
+    if (std::FILE* f = std::fopen(stamp.c_str(), "rb")) {
+        const bool read = std::fscanf(f, "%8x", &noted) == 1;
+        std::fclose(f);
+        if (read) return noted == e.crc;
+    }
+    std::FILE* f = std::fopen(to.string().c_str(), "rb");
+    if (!f) return false;
+    std::vector<uint8_t> buf(1 << 20);
+    uLong crc = crc32(0, nullptr, 0);
+    for (size_t n; (n = std::fread(buf.data(), 1, buf.size(), f)) > 0;) crc = crc32(crc, buf.data(), uInt(n));
+    const bool ok = !std::ferror(f) && uint32_t(crc) == e.crc;
+    std::fclose(f);
+    if (ok)
+        if (std::FILE* o = std::fopen(stamp.c_str(), "wb")) std::fprintf(o, "%08x\n", unsigned(e.crc)), std::fclose(o);
+    return ok;
+#else
+    return true;
+#endif
+}
+
 } // namespace
 
 bool androidBundleOk(const std::string& folder) {
@@ -266,8 +306,10 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
     for (const std::string& n : filesIn(folder)) {
         if (!isBundle(n)) continue;
         for (const ZipItem& e : bundleParts(folder + "/" + n)) {
-            const fs::path to = fs::path(folder) / "unpacked" / baseOf(e.name);
-            if (fs::exists(to, ec) && fs::file_size(to, ec) == e.size) continue; // (unpacked before)
+            const std::string base = unpackedName(e.name);
+            if (base.empty()) continue;
+            const fs::path to = fs::path(folder) / "unpacked" / base;
+            if (unpackedBefore(to, e)) continue;
             if (std::any_of(pending.begin(), pending.end(), [&](const Pending& q) { return q.to == to; })) continue;
             pending.push_back({folder + "/" + n, e, to}), total += e.size;
         }
@@ -285,15 +327,23 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
         uint64_t at = 0;
         fs::create_directories(p.to.parent_path(), ec);
         const fs::path part = p.to.string() + ".part";
-        std::FILE* o = f && zipData(f, p.entry, at) && seekTo(f, at) ? std::fopen(part.string().c_str(), "wb") : nullptr;
+        // (a stored entry is its own size; never more written than the entry says it unpacks to)
+        const bool sane = p.entry.method != 0 || p.entry.packed == p.entry.size;
+        std::FILE* o = sane && f && zipData(f, p.entry, at) && seekTo(f, at) ? std::fopen(part.string().c_str(), "wb") : nullptr;
         if (o) {
             std::vector<uint8_t> in(1 << 20), buf(1 << 20);
             uint64_t left = p.entry.packed, written = 0;
+#ifdef CR2_HAVE_ZLIB
+            uLong crc = crc32(0, nullptr, 0);
+#endif
             ok = true;
             if (p.entry.method == 0) {
                 while (ok && left > 0) {
                     const size_t n = size_t(std::min<uint64_t>(left, in.size()));
                     ok = std::fread(in.data(), 1, n, f) == n && std::fwrite(in.data(), 1, n, o) == n;
+#ifdef CR2_HAVE_ZLIB
+                    if (ok) crc = crc32(crc, in.data(), uInt(n));
+#endif
                     left -= n, written += n, told(written);
                 }
             } else {
@@ -311,7 +361,8 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
                     r = inflate(&z, Z_NO_FLUSH);
                     ok = ok && (r == Z_OK || r == Z_STREAM_END) && !(r == Z_OK && z.avail_in == 0 && left == 0 && z.avail_out != 0);
                     const size_t got = buf.size() - z.avail_out;
-                    ok = ok && std::fwrite(buf.data(), 1, got, o) == got;
+                    ok = ok && got <= p.entry.size - written && std::fwrite(buf.data(), 1, got, o) == got;
+                    if (ok) crc = crc32(crc, buf.data(), uInt(got));
                     written += got, told(written);
                 }
                 inflateEnd(&z);
@@ -320,9 +371,20 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
 #endif
             }
             ok = std::fclose(o) == 0 && ok && written == p.entry.size;
+#ifdef CR2_HAVE_ZLIB
+            ok = ok && uint32_t(crc) == p.entry.crc; // (a damaged bundle not taken as the game)
+#endif
         }
         if (f) std::fclose(f);
         if (ok) fs::rename(part, p.to, ec), ok = !ec;
+#ifdef CR2_HAVE_ZLIB
+        const std::string stamp = p.to.string() + ".crc";
+        if (ok) {
+            if (std::FILE* s = std::fopen(stamp.c_str(), "wb")) std::fprintf(s, "%08x\n", unsigned(p.entry.crc)), std::fclose(s);
+        } else {
+            fs::remove(stamp, ec);
+        }
+#endif
         if (!ok) {
             fs::remove(part, ec);
             if (failed) failed->push_back(name);
@@ -336,36 +398,40 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
 bool readZipEntry(const std::string& zip, const std::string& name, std::vector<uint8_t>& out, std::string* error) {
     std::FILE* f = std::fopen(zip.c_str(), "rb");
     if (!f) return fail(error, zip + ": cannot open");
-    std::fseek(f, 0, SEEK_END);
-    const long size = std::ftell(f);
+    const uint64_t size = sizeOf(f);
     // the end record (in the last 64 KB + 22: its comment's at most 65535 bytes)
-    const long tail = std::min<long>(size, 0x10000 + 22);
-    std::vector<uint8_t> t(size_t(std::max<long>(tail, 0)));
-    std::fseek(f, size - tail, SEEK_SET);
-    if (t.size() < 22 || std::fread(t.data(), 1, t.size(), f) != t.size()) return std::fclose(f), fail(error, zip + ": not a zip");
+    const uint64_t tail = std::min<uint64_t>(size, 0x10000 + 22);
+    std::vector<uint8_t> t(static_cast<size_t>(tail));
+    if (t.size() < 22 || !seekTo(f, size - tail) || std::fread(t.data(), 1, t.size(), f) != t.size()) return std::fclose(f), fail(error, zip + ": not a zip");
     size_t end = t.size() - 22 + 1;
     while (end-- > 0)
         if (le32(&t[end]) == 0x06054b50) break;
     if (end == size_t(-1)) return std::fclose(f), fail(error, zip + ": not a zip");
     const uint32_t count = le16(&t[end + 10]), dirSize = le32(&t[end + 12]), dirOffset = le32(&t[end + 16]);
+    // (the directory inside the file and no bigger than zipList takes, before it is allocated)
+    if (dirOffset > size || dirSize > size - dirOffset || dirSize > (uint32_t(64) << 20)) return std::fclose(f), fail(error, zip + ": bad directory");
     std::vector<uint8_t> d(dirSize);
-    std::fseek(f, long(dirOffset), SEEK_SET);
-    if (std::fread(d.data(), 1, d.size(), f) != d.size()) return std::fclose(f), fail(error, zip + ": truncated");
+    if (!seekTo(f, dirOffset) || std::fread(d.data(), 1, d.size(), f) != d.size()) return std::fclose(f), fail(error, zip + ": truncated");
     for (size_t p = 0, k = 0; k < count && p + 46 <= d.size(); ++k) {
         if (le32(&d[p]) != 0x02014b50) break;
         const uint16_t method = le16(&d[p + 10]), nameLen = le16(&d[p + 28]), extraLen = le16(&d[p + 30]), commentLen = le16(&d[p + 32]);
-        const uint32_t packed = le32(&d[p + 20]), unpacked = le32(&d[p + 24]), local = le32(&d[p + 42]);
+        const uint32_t crc = le32(&d[p + 16]), packed = le32(&d[p + 20]), unpacked = le32(&d[p + 24]), local = le32(&d[p + 42]);
         const std::string n(reinterpret_cast<const char*>(&d[p + 46]), std::min<size_t>(nameLen, d.size() - p - 46));
         p += 46 + size_t(nameLen) + extraLen + commentLen;
         if (n != name) continue;
         uint8_t h[30];
-        std::fseek(f, long(local), SEEK_SET);
-        if (std::fread(h, 1, sizeof h, f) != sizeof h || le32(h) != 0x04034b50) return std::fclose(f), fail(error, zip + ": bad entry");
-        std::fseek(f, long(local + 30 + le16(h + 26) + le16(h + 28)), SEEK_SET);
+        if (!seekTo(f, local) || std::fread(h, 1, sizeof h, f) != sizeof h || le32(h) != 0x04034b50) return std::fclose(f), fail(error, zip + ": bad entry");
+        const uint64_t at = uint64_t(local) + 30 + le16(h + 26) + le16(h + 28);
+        if (at > size || packed > size - at || (method == 0 && packed != unpacked) || !seekTo(f, at)) return std::fclose(f), fail(error, zip + ": bad entry");
         std::vector<uint8_t> raw(packed);
         const bool read = std::fread(raw.data(), 1, raw.size(), f) == raw.size();
         std::fclose(f);
         if (!read) return fail(error, zip + ": truncated");
+#ifdef CR2_HAVE_ZLIB
+        if (method == 0 && uint32_t(crc32(crc32(0, nullptr, 0), raw.data(), uInt(raw.size()))) != crc) return fail(error, name + ": damaged (CRC)");
+#else
+        (void)crc;
+#endif
         if (method == 0) return out = std::move(raw), true;
         if (method != 8) return fail(error, name + ": compressed in a way not read here");
 #ifdef CR2_HAVE_ZLIB
@@ -377,6 +443,7 @@ bool readZipEntry(const std::string& zip, const std::string& name, std::vector<u
         const int r = inflate(&z, Z_FINISH);
         inflateEnd(&z);
         if (r != Z_STREAM_END || z.total_out != unpacked) return fail(error, name + ": does not inflate");
+        if (uint32_t(crc32(crc32(0, nullptr, 0), out.data(), uInt(out.size()))) != crc) return fail(error, name + ": damaged (CRC)");
         return true;
 #else
         return fail(error, name + ": deflated (built without zlib)");
@@ -410,7 +477,7 @@ bool androidFileIn(const std::string& dir, const std::string& name, std::vector<
     // later build's library may not be the 32-bit one)
     for (int pass = 0; pass < (name == kAndroidLibrary ? 1 : 2); ++pass)
         for (const std::string& n : filesIn(dir)) {
-            if (!endsWith(n, ".apk")) continue;
+            if (!endsWith(lowerCase(n), ".apk")) continue; // (any case, as androidBundleOk counts them)
             std::vector<uint8_t> lib;
             if (pass == 0 && name != kAndroidLibrary && !readZipEntry(dir + "/" + n, kAndroidLibrary, lib)) continue;
             if (readZipEntry(dir + "/" + n, name, out)) {
@@ -441,7 +508,14 @@ bool asText(const std::string& in, std::string& out) {
     out.clear();
     for (size_t i = 0; i < in.size(); ++i) {
         const uint8_t c = uint8_t(in[i]), d = i + 1 < in.size() ? uint8_t(in[i + 1]) : 0;
-        if (c == 0x81 && d >= 0x40 && d <= 0xfc && *kSjisRow81[d - 0x40]) out += kSjisRow81[d - 0x40], ++i;
+        // (a whole UTF-8 character kept as it is: its continuation bytes can be 0x81 - "a" with a macron
+        // then "A" is C4 81 41 - and aren't a Shift-JIS pair; 0x81 can't start one, so the pairs are found
+        // only where no UTF-8 character starts)
+        const size_t n = (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
+        bool utf8 = n && i + n <= in.size();
+        for (size_t k = 1; utf8 && k < n; ++k) utf8 = (uint8_t(in[i + k]) & 0xc0) == 0x80;
+        if (utf8) out.append(in, i, n), i += n - 1;
+        else if (c == 0x81 && d >= 0x40 && d <= 0xfc && *kSjisRow81[d - 0x40]) out += kSjisRow81[d - 0x40], ++i;
         else out += char(c);
     }
     for (size_t i = 0; i < out.size();) {

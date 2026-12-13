@@ -201,6 +201,9 @@ public:
 
     // The last frame's pixels, RGBA, top row first
     virtual bool readPixels(std::vector<uint8_t>& rgba, int& w, int& h) = 0;
+    // The frame being drawn is to be read back after a presenting endFrame: GL copies it before the swap (its back
+    // buffer is undefined after one); Vulkan keeps its own target and needs nothing
+    virtual void keepForRead() {}
     // API errors since the last call (glGetError / failed Vulkan calls)
     virtual int takeErrors() = 0;
     virtual void setVSync(bool on) = 0;

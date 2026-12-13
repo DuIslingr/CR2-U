@@ -2291,6 +2291,8 @@ int main(int argc, char** argv) {
             int w = 0, h = 0;
             frameSize(w, h);
             v.draw(w, h);
+            static const bool windowShots = SDL_getenv("CR2_WINDOW_SHOTS") != nullptr;
+            if (windowShots || !padShot.empty()) dev->keepForRead(); // (read back below, after the present: GL copies it first)
             dev->endFrame(true);
             { // (tests: CR2_WINDOW_SHOTS=<folder>:<from>:<n> - from the battle's <from> s, every nth shown frame as
               // <folder>/wNNNNN_<battle s>.bmp; CR2_WINDOW_QUIT=<s> - the window closed at that battle time; a long frame logged)

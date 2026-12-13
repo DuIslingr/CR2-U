@@ -344,8 +344,15 @@ public:
     }
 
     void endFrame(bool present) override {
+        kept_.clear();
+        if (present && keep_) readBack(kept_, keptW_, keptH_); // (asked for: the back buffer before the swap)
+        keep_ = false;
         if (present) SDL_GL_SwapWindow(window_);
     }
+    void keepForRead() override { keep_ = true; }
+    bool keep_ = false;
+    std::vector<uint8_t> kept_;
+    int keptW_ = 0, keptH_ = 0;
 
     void setViewport(float fx, float fy, float fw, float fh) override {
         const int x = int(fx), y = int(fy), w = int(fw), h = int(fh);
@@ -441,6 +448,13 @@ public:
     }
 
     bool readPixels(std::vector<uint8_t>& rgba, int& w, int& h) override {
+        if (!kept_.empty()) { // (a presented frame: its copy from before the swap)
+            rgba = kept_, w = keptW_, h = keptH_;
+            return true;
+        }
+        return readBack(rgba, w, h);
+    }
+    bool readBack(std::vector<uint8_t>& rgba, int& w, int& h) {
         w = drawableW_;
         h = drawableH_;
         std::vector<uint8_t> px(size_t(w) * h * 4);

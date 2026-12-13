@@ -1094,6 +1094,7 @@ int main(int argc, char** argv) {
         startUiText();
         const std::vector<std::string> places = dataPlaces();
         auto haveCopy = [&] { // (an .xapk / .apks copied in: unpacked here, not on the first start)
+            std::vector<std::string> failed; // (one that can't be unpacked: not ready - an older copy there isn't the one asked for)
             for (const std::string& place : places)
                 cr2::unpackAndroidBundles(place + "android", [](const std::string& what, double f) {
                     static Uint64 last = 0;
@@ -1101,8 +1102,9 @@ int main(int argc, char** argv) {
                     last = SDL_GetTicks();
                     std::printf("progress %.3f Unpacking %s\n", std::clamp(f, 0.0, 1.0), what.c_str());
                     std::fflush(stdout);
-                });
-            return !cr2::resolveArchive(cr2::defaultArchive(places)).empty();
+                }, &failed);
+            for (const std::string& f : failed) std::printf("%s could not be unpacked (is there room? about 1 GB for the OBB)\n", f.c_str());
+            return failed.empty() && !cr2::resolveArchive(cr2::defaultArchive(places)).empty();
         };
         return cr2::runPrepare(cr2SetupGame(), gameArg, places.empty() ? Viewer::profileFolder() : places.front(), Viewer::profileFolder(), haveCopy);
     }

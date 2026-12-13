@@ -76,7 +76,8 @@ def parse(d):
         # the vertices' stride: a Vita mesh may pack them at the bytes its attributes use
         m.vstride = m.stride
         used = max((ofs + size * cnt for _, cnt, _, size, ofs in m.attrs.values()), default=0)
-        if m.gxm and used < m.stride and m.nvert > 1 and 1 in m.attrs:
+        # (only F32 positions of 3+ components: plausible() reads three floats - as the engine's geom.cpp)
+        if m.gxm and used < m.stride and m.nvert > 1 and 1 in m.attrs and m.attrs[1][2] == 'f' and m.attrs[1][1] >= 3:
             centre, radius = struct.unpack_from('<3f', d, r + 0x38), struct.unpack_from('<f', d, r + 0x50)[0]
             pos = m.attrs[1][4]
 
@@ -98,9 +99,14 @@ def parse(d):
             out = []
             for v in range(m.nvert):
                 vals = struct.unpack_from(f'<{cnt}{f}', d, vo + v * m.vstride + ofs)
-                if norm and f in 'hH':
-                    vals = tuple(x / 32767.0 for x in vals)
-                elif norm and f in 'bB':
+                # (each type its own range, signed ones held at -1 - as the engine's geom.cpp)
+                if norm and f == 'h':
+                    vals = tuple(max(-1.0, x / 32767.0) for x in vals)
+                elif norm and f == 'H':
+                    vals = tuple(x / 65535.0 for x in vals)
+                elif norm and f == 'b':
+                    vals = tuple(max(-1.0, x / 127.0) for x in vals)
+                elif norm and f == 'B':
                     vals = tuple(x / 255.0 for x in vals)
                 out.append(vals)
             return out

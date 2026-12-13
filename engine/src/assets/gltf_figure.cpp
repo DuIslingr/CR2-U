@@ -635,15 +635,20 @@ bool applyFigureReplacement(Geom& geom, const Skeleton& skeleton, const std::str
                 jointMatrix.push_back(c);
             }
         // A vertex on no joint takes the node's transform (and its carrier joint's skinning undone) as it is:
-        // its normals take the inverse transpose (a non-uniform scale keeps them perpendicular), and a
-        // mirroring one (determinant below 0) turns the faces' winding round (glTF's rule for a node).
-        M4 rigid = world;
-        if (carrier >= 0 && undo[size_t(carrier)]) rigid = skinInverse[size_t(carrier)] * world;
-        const bool rigidMirrors = rigid.det3() < 0, rigidNormals = rigid.invertible();
-        const M4 rigidInverse = rigid.inverse();
+        // its normals take the node's inverse transpose (a non-uniform scale keeps them perpendicular), then the
+        // carrier's undoing as a plain direction - cr2view skins a normal by the joint's matrix as it is
+        // (viewer_gfx.cpp), so that undoing is what its skinning puts back. A mirroring node (determinant below 0)
+        // turns the faces' winding round (glTF's rule for a node); the carrier's undoing, put back by the
+        // skinning, doesn't (a mirrored joint's own triangles kept as the figure has them)
+        const bool rigidMirrors = world.det3() < 0, worldNormals = world.invertible();
+        const M4 worldInverse = world.inverse();
+        const M4 carrierBack = carrier >= 0 && undo[size_t(carrier)] ? skinInverse[size_t(carrier)] : M4();
         auto rigidNormal = [&](const float* p, float* o) {
-            if (!rigidNormals) return rigid.vector(p, o);
-            for (int r = 0; r < 3; ++r) o[r] = rigidInverse.m[r * 4] * p[0] + rigidInverse.m[r * 4 + 1] * p[1] + rigidInverse.m[r * 4 + 2] * p[2];
+            float w[3];
+            if (!worldNormals) world.vector(p, w);
+            else
+                for (int r = 0; r < 3; ++r) w[r] = worldInverse.m[r * 4] * p[0] + worldInverse.m[r * 4 + 1] * p[1] + worldInverse.m[r * 4 + 2] * p[2];
+            carrierBack.vector(w, o);
         };
         for (size_t pi = 0; pi < node->mesh->primitives_count; ++pi) {
             const cgltf_primitive& prim = node->mesh->primitives[pi];

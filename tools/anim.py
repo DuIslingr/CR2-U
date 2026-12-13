@@ -197,7 +197,8 @@ class Anim:
             n = L['count']
             sz = L['sizes']
             # (the parts as their sizes say - initial values, bits, keys - within the data before they're read)
-            end = L['bits'] + ((self.aR + self.aT + self.aS + self.aU) * n + 7 >> 3) + sz[4] + sz[5] + sz[6] + sz[7]
+            # (the user keys start 4-aligned, as set_layout puts them)
+            end = ((L['keyS'] + sz[6] + 3) & ~3) + sz[7]
             if end > len(self.d):
                 problems.append(f'set {k}: its data ends at {end:#x}, past the end ({len(self.d):#x})')
                 continue

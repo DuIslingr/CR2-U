@@ -76,21 +76,22 @@ def main(argv):
             # (Ghidra leaves the template argument out where it repeats the previous call's)
             m = re.match(r'FUN_[0-9a-f]+\(&\w+,(?:"([^"]*)"|&DAT_([0-9a-f]+)),&\w+(?:,(.*))?\);?$', line)
             if m and native:
-                nm = m.group(1) or lib_string(lib, int(m.group(2), 16)) or 'DAT_' + m.group(2)
+                nm = m.group(1) if m.group(1) is not None else lib_string(lib, int(m.group(2), 16)) or 'DAT_' + m.group(2)
                 pending.append((nm, native, signature(m.group(3)) if m.group(3) else '(as the previous)'))
                 native = None
                 continue
             # (spaces where Ghidra wrapped the call; -1 or 0xffffffff as the length)
             m = re.match(r'sq_pushstring\(\s*\w+\s*,\s*(?:"([^"]*)"|&DAT_([0-9a-f]+))\s*,\s*(?:0xffffffff|-1)\s*\);?$', line)
             if m:
-                name = m.group(1) or lib_string(lib, int(m.group(2), 16)) or 'DAT_' + m.group(2)
+                # (a quoted "" is a name too: the DAT_ lookup only for a DAT_)
+                name = m.group(1) if m.group(1) is not None else lib_string(lib, int(m.group(2), 16)) or 'DAT_' + m.group(2)
                 continue
             m = re.match(r'sq_newclosure\(\w+,(.*),1\);?$', line)
-            if m and name and native:
+            if m and name is not None and native:
                 pending.append((name, native, signature(m.group(1))))
                 native = name = None
                 continue
-            if line.startswith('sq_newslot(') and name and pending:
+            if line.startswith('sq_newslot(') and name is not None and pending:
                 out.append((head, name, pending))
                 pending, name = [], None
         if pending:

@@ -208,10 +208,13 @@ bool Animation::parse(const std::vector<uint8_t>& d, std::string* error) {
                 if (j >= joints_) return fail(error, "animation joint past the skeleton");
         at += size_t(k == 0 ? (counts_[k] + 7) & ~7 : (counts_[k] + 3) & ~3) * 2;
     }
-    constR_ = relative(d, 0x3c);
-    constT_ = relative(d, 0x40);
-    constS_ = relative(d, 0x44);
-    constU_ = relative(d, 0x48);
+    // (a constant stream with no place in the file - its offset 0, or outside it - is none: put at the file's end,
+    // where evaluate's bounds read nothing and its joints keep the pose they're given, not the header as values)
+    auto stream = [&](size_t at) { const size_t o = relative(d, at); return o ? o : d.size(); };
+    constR_ = stream(0x3c);
+    constT_ = stream(0x40);
+    constS_ = stream(0x44);
+    constU_ = stream(0x48);
     const size_t dma = relative(d, 0x34), info = relative(d, 0x38);
     if (sets && (!dma || !info || dma + 8 * size_t(sets) > d.size() || info + 4 * size_t(sets) > d.size()))
         return fail(error, "animation frame sets outside the file");

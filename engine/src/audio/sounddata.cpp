@@ -55,10 +55,13 @@ struct Elf {
                 const size_t str = shoff + size_t(link) * 40;
                 if (str + 40 > d.size()) continue;
                 const uint32_t stroff = le32(&d[str + 16]), strsize = le32(&d[str + 20]);
-                for (uint32_t e = off; e + 16 <= off + size && e + 16 <= d.size(); e += 16) {
-                    const uint32_t n = le32(&d[e]);
-                    if (n >= strsize || stroff + n >= d.size()) continue;
-                    if (std::strcmp(reinterpret_cast<const char*>(&d[stroff + n]), name) == 0) return value = le32(&d[e + 4]), true;
+                // (in size_t, and the name compared with its NUL inside the string table and the file -
+                // strcmp could run off a table that isn't terminated)
+                const size_t strEnd = std::min(size_t(stroff) + strsize, d.size()), want = std::strlen(name) + 1;
+                for (size_t e = off; e + 16 <= size_t(off) + size && e + 16 <= d.size(); e += 16) {
+                    const size_t at = size_t(stroff) + le32(&d[e]);
+                    if (at >= strEnd || want > strEnd - at) continue;
+                    if (std::memcmp(&d[at], name, want) == 0) return value = le32(&d[e + 4]), true;
                 }
             }
         return false;
@@ -76,6 +79,10 @@ bool SoundData::readPiece(const Piece& p, std::vector<uint8_t>& out) const {
     if (p.path.empty() || p.size == 0) return false;
     std::ifstream f(p.path, std::ios::binary);
     if (!f) return false;
+    // (the piece inside the file before its buffer is made: a table's offset or size can be anything)
+    f.seekg(0, std::ios::end);
+    const std::streamoff end = f.tellg();
+    if (end < 0 || p.offset > uint64_t(end) || p.size > uint64_t(end) - p.offset) return false;
     f.seekg(std::streamoff(p.offset));
     out.resize(size_t(p.size));
     f.read(reinterpret_cast<char*>(out.data()), std::streamsize(out.size()));

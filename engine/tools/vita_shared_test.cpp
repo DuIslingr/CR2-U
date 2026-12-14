@@ -214,6 +214,7 @@ int main() {
             z += name;
             const unsigned cdSize = unsigned(z.size()) - cd;
             u32(0x06054b50), u16(0), u16(0), u16(1), u16(1), u32(cdSize), u32(cd), u16(0);
+            fs::create_directories(fs::u8path(ios), ec); // (ios/ went with the case before)
             std::ofstream(fs::u8path(ipa), std::ios::binary).write(z.data(), std::streamsize(z.size()));
         }
         const std::string line = "cr2.ipa " + std::to_string(fs::file_size(fs::u8path(ipa), ec)) + "\n";

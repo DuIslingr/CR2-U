@@ -736,6 +736,22 @@ bool Viewer::saveExists(const char* file) { // (an empty one: DeleteCont's - non
     std::fclose(f);
     return some;
 }
+// cont.txt with something in it that can't be read as a game (cut short, a later port's): the continue data taken as
+// none - as an empty or missing one, which the original's Cr3Util_Exist_ContData says (isData_Exist: the file there):
+// the title's panel (GameTitleMenu: 0xb, not the question), the save for the game over's try again and --continue (else
+// Exist_GameData / Load_GameData). Left on disk as it is: a later write keeps it aside first (keepUnreadable). A
+// departure: the original's Load_ContData didn't look at GameData_Load's false (CRC) - the game went on with the work
+// as it was
+bool Viewer::contUnreadable(std::string* why) {
+    std::string text;
+    if (std::FILE* f = std::fopen(savePath("cont.txt").c_str(), "rb")) {
+        char buf[4096];
+        for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
+        std::fclose(f);
+    }
+    cr2::GameState g;
+    return !text.empty() && !g.load(text, nullptr, why);
+}
 auto Viewer::saveInfo(const char* file) -> SaveInfo {
     SaveInfo s;
     if (!saveExists(file)) return s;
@@ -1015,7 +1031,9 @@ void Viewer::updateTitle(float dt) {
         SDL_Log("title: the menu");
     } else if (t.stage == 10 && age >= titleAnimLength("title", "title_in")) {
         t.start = uiClock;
-        if (saveExists("cont.txt")) { // (the continue data: Tutorial_ContData, its calendar and question)
+        const bool unreadable = saveExists("cont.txt") && contUnreadable();
+        if (unreadable) SDL_Log("title: %s can't be read - kept; the panel, as with no continue data", savePath("cont.txt").c_str());
+        if (saveExists("cont.txt") && !unreadable) { // (the continue data: Tutorial_ContData, its calendar and question)
             if (!t.contScripted) titleScript("Tutorial_ContData"), t.contScripted = true; // (state 9: once, +0x8c)
             titleAsk(104);
         } else {
@@ -1812,8 +1830,14 @@ void Viewer::restoreFieldPosition(const float* position, float yaw) {
 // --continue: the save read back, its map entered there
 bool Viewer::continueSave(const std::string& binary, const std::string& dataPath, const char* only) {
     std::string text;
+    bool unreadable = false; // (cont.txt there but not a game: the save instead, as with none - `only` it too)
     for (const char* file : {"cont.txt", "save1.txt"}) { // (the continue data, else the save)
-        if (only && std::strcmp(file, only) != 0) continue;
+        if (only && std::strcmp(file, only) != 0 && !unreadable) continue;
+        if (std::string why; std::strcmp(file, "cont.txt") == 0 && contUnreadable(&why)) {
+            SDL_Log("continue: %s can't be read (%s) - kept; the save instead, as with no continue data", savePath(file).c_str(), why.c_str());
+            unreadable = true;
+            continue;
+        }
         if (std::FILE* f = std::fopen(savePath(file).c_str(), "rb")) {
             char buf[4096];
             for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);

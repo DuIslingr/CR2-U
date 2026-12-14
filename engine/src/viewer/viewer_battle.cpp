@@ -1822,7 +1822,9 @@ void Viewer::updateGameOver() {
         bool tap = tapped;
         if (!inputScript.empty() && (inputScript.front() == "tap" || inputScript.front() == "pick")) inputScript.pop_front(), tap = true;
         if (!tap) return;
-        if (!gameOver.over || (!saveExists("cont.txt") && !saveExists("save1.txt"))) return endGameOver(gameOver.over);
+        // (try again only with a save to load: continue data that loads, else the save - an unreadable cont.txt is none,
+        // as continueSave takes it; offered, it failed back to the title)
+        if (!gameOver.over || ((!saveExists("cont.txt") || contUnreadable()) && !saveExists("save1.txt"))) return endGameOver(gameOver.over);
         gameOver.stage = 5, gameOver.start = battleClock;
         SDL_Log("game over: faded out, then the question");
         battleFade.colour = 0, battleFade.alpha.begin(battleClock, 0, 1, 1.0f); // (FadeOut 20 updates)
@@ -1847,7 +1849,8 @@ void Viewer::gameOverAnswer(bool yes) {
     gameOver = GameOverState();
     battleFade = BattleFade();
     leaveBattle();
-    titleMenu.action = saveExists("cont.txt") ? 3 : 2; // (Cr3Util_Load_ContData, else Cr3Util_Load_GameData: the main loop loads it)
+    // (Cr3Util_Load_ContData, else Cr3Util_Load_GameData: the main loop loads it - an unreadable cont.txt as none)
+    titleMenu.action = saveExists("cont.txt") && !contUnreadable() ? 3 : 2;
     SDL_Log("game over: try again (%s)", titleMenu.action == 3 ? "the continue data" : "the save");
 }
 void Viewer::drawGameOver(const Mat4& view, int w, int h) {

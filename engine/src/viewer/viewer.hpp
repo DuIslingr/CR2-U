@@ -1413,6 +1413,8 @@ struct Viewer {
     std::unique_ptr<cr2::EventRuntime> titleEvents; // (title.nut's calls)
     double playSeconds = 0;                         // (the save's play time, cr3_savedata +0x10 / 20)
     static bool saveExists(const char* file);
+    // cont.txt with something in it that doesn't load as a game: the continue data taken as none (`why`: what failed)
+    static bool contUnreadable(std::string* why = nullptr);
     // a save's flags, its time and play time (its extras)
     struct SaveInfo {
         bool exists = false;

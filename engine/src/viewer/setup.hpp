@@ -8,7 +8,12 @@
 //   android/             the APK and its OBB (or the .apks)
 //   vita/<title id>/     the Vita game's folder as Vita3K installs it (ux0/app/<id>: eboot.bin, sce_sys/,
 //                        the game's own folder); the Prequel Trilogy's PCSG00457/ with this game's folder in
-//                        it, its add-on's data (ux0/addcont/PCSG00457/<addon>/<game>/) merged into that
+//                        it, its add-on's data (ux0/addcont/PCSG00457/<addon>/<game>/) merged into that.
+//                        PCSG00457/ can be shared (one game folder - an AppImage's, /Applications - for CR1-U,
+//                        CRO-U, CR2-U, CR3-U): a setup carries the other games' <dir>/, <dir>.self, <dir>.elf
+//                        into its staged PCSG00457.part/ and back if it fails, listing them first in
+//                        PCSG00457.carried; a run cut short gives back what that list names. The four
+//                        ports' one lock for it, PCSG00457.lock, is held round an install and each recovery
 //   translation/<id>/    (CR3-U) the Vita release's fan translation, ux0/rePatch/<id>
 //
 // - where the game folder can't be written, the same in the profile folder. Every start finds them
@@ -56,14 +61,19 @@ struct SetupResult {
 // and Start chosen; false: Quit. `folder`: the game folder; `fallback`: the profile folder, where
 // the game folder can't be written. On a phone (Android) the same, but files alone are picked -
 // copied in from the picker first, told apart by what is in them -, a folder is copied in over USB
-// (then Continue), and Look again takes what was copied in meanwhile (CRU_SETUP_PHONE: that on a PC)
+// (then Continue), and Look again takes what was copied in meanwhile (CRU_SETUP_PHONE: that on a PC).
+// One setup at a time, as runPrepare: its lock (cr2-prepare.lock) in <folder> and in <fallback> held while it
+// runs, what a run cut short left there recovered first; held by another run - or a copy it left that can't
+// be put back -: told, and false
 bool runSetup(const SetupGame& game, const std::string& folder, const std::string& fallback, SetupResult& out);
 
 // A NoNpDrm dump copied by hand into the game folder's vita/ (a phone's way: no dialogs there) - its
 // folder as it was dumped (app/, addcont/ beside it), the app folder or ux0 -, its files still
 // encrypted: decrypted into vita/<id>/ (the trilogy's PCSG00457/) as runSetup would, with a progress
 // window; what went wrong said in a message (`quiet`: logged alone). Nothing to do - no dump there,
-// or one decrypted already -: false at once. `out.vita`: this game's folder in it
+// or one decrypted already -: false at once. `out.vita`: this game's folder in it. It and the two below
+// run under the setup's lock (<folder>/cr2-prepare.lock, as runSetup): held by another process - false,
+// the file left for the next start
 bool installDroppedVita(const SetupGame& game, const std::string& folder, SetupResult& out, bool quiet = false);
 
 // An iOS release's .ipa copied by hand into the game folder's ios/: its Payload/<name>.app unpacked

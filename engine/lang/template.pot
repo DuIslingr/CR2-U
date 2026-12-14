@@ -64,6 +64,17 @@ msgstr ""
 msgid "Load from the title."
 msgstr ""
 
+#: src/viewer/main.cpp
+msgid ""
+"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+msgstr ""
+
+#: src/viewer/main.cpp
+msgid ""
+"The saves from before the import are in\n"
+"{0}"
+msgstr ""
+
 #: src/viewer/setup.cpp
 msgid "Any file"
 msgstr ""

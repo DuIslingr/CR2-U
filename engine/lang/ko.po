@@ -65,6 +65,20 @@ msgstr "이전 세이브를 백업했습니다."
 msgid "Load from the title."
 msgstr "타이틀 화면에서 불러오세요."
 
+#: src/viewer/main.cpp
+msgid ""
+"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+msgstr ""
+"Vita 세이브 가져오기가 중단되어 일부만 완료되었습니다. 일부 세이브는 가져온 것이고, 나머지는 이전 세이브 그대로입니다. 다음 실행 시 완료를 다시 시도합니다."
+
+#: src/viewer/main.cpp
+msgid ""
+"The saves from before the import are in\n"
+"{0}"
+msgstr ""
+"가져오기 전의 세이브 위치:\n"
+"{0}"
+
 #: src/viewer/setup.cpp
 msgid "Any file"
 msgstr "모든 파일"

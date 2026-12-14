@@ -66,6 +66,20 @@ msgstr "Bisherige Spielstände wurden gesichert."
 msgid "Load from the title."
 msgstr "Im Titelbildschirm laden."
 
+#: src/viewer/main.cpp
+msgid ""
+"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+msgstr ""
+"Ein Import von Vita-Spielständen wurde unterbrochen und konnte nur teilweise abgeschlossen werden: Einige Spielstände sind die importierten, die anderen noch die bisherigen. Das Spiel versucht beim nächsten Start, ihn abzuschließen."
+
+#: src/viewer/main.cpp
+msgid ""
+"The saves from before the import are in\n"
+"{0}"
+msgstr ""
+"Die Spielstände von vor dem Import liegen in\n"
+"{0}"
+
 #: src/viewer/setup.cpp
 msgid "Any file"
 msgstr "Beliebige Datei"

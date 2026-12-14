@@ -97,19 +97,28 @@ struct Session {
                 cancel();
                 return;
             }
+            std::string backup;
             try {
-                const std::string backup = install(plan, profile);
+                std::string leftover;
+                backup = install(plan, profile, {}, &leftover);
+                if (!leftover.empty()) // (imported: the next start removes the marker once it finds every file in place)
+                    SDL_Log("vita import: %s", leftover.c_str());
                 succeeded = true;
-                message = uitext::trf("Imported {0} save slot(s).", {std::to_string(plan.slots)}) + "\n";
-                if (!backup.empty())
-                    message += uitext::tr("Previous saves backed up.") + std::string("\n");
-                if (!plan.warnings.empty())
-                    message += uitext::tr("Invalid suspend skipped.") + std::string(" ");
-                message += uitext::tr("Load from the title.");
             } catch (const std::exception &e) {
                 succeeded = false;
                 message = uitext::trf("Import failed: {0}", {e.what()});
             }
+            if (succeeded)
+                try { // (the saves are in: a failure to word that isn't the import's)
+                    message = uitext::trf("Imported {0} save slot(s).", {std::to_string(plan.slots)}) + "\n";
+                    if (!backup.empty())
+                        message += uitext::tr("Previous saves backed up.") + std::string("\n");
+                    if (!plan.warnings.empty())
+                        message += uitext::tr("Invalid suspend skipped.") + std::string(" ");
+                    message += uitext::tr("Load from the title.");
+                } catch (const std::exception &) {
+                    message = "Imported " + std::to_string(plan.slots) + " save slot(s). Load from the title.";
+                }
             state = Result;
             focus = 0;
         } else if (state == Result)

@@ -58,13 +58,32 @@ The command-line converter also writes `vita-import.json` with source hashes, ou
 any skipped suspend save. A bad manual save is rejected. A bad suspend save is
 reported and skipped, and resume uses the valid manual save instead.
 
+## An import cut short
+
+Before replacing the first save, an import writes `.vita-import-pending.json` in
+the profile folder: where its staged files and its backup are, and each staged
+file's size and checksum. It is removed once every file is in place. If the game
+is stopped partway, the next start finds the marker before any save is read and
+finishes the import from its staged files. A slot saved or deleted since is never
+replaced or brought back, and a staged file that isn't the one recorded is never
+used. An import that can't be finished is left as it is, with its marker, its
+staged files and its backup. If some of its saves are already in place, the game
+says so before the title. The `vita-backup-...` folder holds the previous saves
+either way.
+
+Only one import runs in a profile at a time. The game's import, its check at
+start and `tools/import_vita_save.py` all take the lock file `.vita-import.lock`
+in the profile folder. While one holds it, another import is refused and the
+start's check waits for the next start. The file stays; the lock is let go when
+the import ends, however it ends.
+
 ## What is imported
 
 | Game / Vita title | Input | Output |
 | --- | --- | --- |
 | CR1 / `PCSG00497` | `SAVEDATA0001.bin`, optional `0002` suspend | `save1.dat`…`save4.dat` for routes with saved positions, and `resume.dat` |
 | Omega / `PCSG00499` | `SAVEDATA0011.bin`, optional `0012` suspend | `save1.dat`, `save2.dat` for scenarios with saved positions, and `resume.dat` |
-| CR2 / `PCSG00498` | `SAVEDATA0020.bin` system, `0021` play, optional `0022` suspend | `system.txt`, `save1.txt`, `cont.txt` |
+| CR2 / `PCSG00498` | `SAVEDATA0020.bin` system, `0021` play, optional `0022` suspend | `system.txt`, `save1.txt`, `cont.txt` (empty without a suspend: no continue data) |
 | CR3 / `PCSG00457` | `SAVEDATA0030.bin` system, any `0031`…`0033` play slots | Matching `save1.txt`…`save3.txt`, plus each slot's original decoded JSON |
 
 CR1 and Omega import flags, script variables, EXP, levels, equipment, gene plates,

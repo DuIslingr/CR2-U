@@ -468,8 +468,11 @@ def convert(source, game):
         p = root / f"SAVEDATA{slot + 1:04}.bin"
         outputs.update(make(read(1, size), int(p.stat().st_mtime)))
         # A stale continue file must never take priority over a newly imported manual save.
+        # (CR2-U's departure from the other ports' copy of this tool: written empty - DeleteCont's, which the game
+        # reads as no continue data - not a copy of the manual save: the Vita had none to continue, and a copy
+        # showed one on the title. As the native importer since audit round 107, 3b35932)
         if game == "cr2":
-            outputs["cont.txt"] = outputs["save1.txt"]
+            outputs["cont.txt"] = ""
         suspend = root / f"SAVEDATA{slot + 2:04}.bin"
         if suspend.exists():
             try:

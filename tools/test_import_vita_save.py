@@ -131,7 +131,7 @@ class ImportTests(unittest.TestCase):
             (root / "SAVEDATA0022.bin").mkdir()  # (a suspend that can't be read)
             outputs, notes = vita.convert(root, "cr2")
             self.assertIn("save1.txt", outputs)
-            self.assertEqual(outputs["cont.txt"], outputs["save1.txt"])
+            self.assertEqual(outputs["cont.txt"], "")  # (none to continue: as the native importer, not the manual save)
             self.assertTrue(any("suspend" in n for n in notes))
 
     def test_failed_restoration_keeps_the_rest_and_the_pending_marker(self):

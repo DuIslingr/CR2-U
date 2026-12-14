@@ -65,6 +65,19 @@ msgstr "原有存檔已備份。"
 msgid "Load from the title."
 msgstr "請在標題畫面讀取。"
 
+#: src/viewer/main.cpp
+msgid ""
+"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+msgstr "Vita存檔的匯入被中斷，只完成了一部分：部分存檔已是匯入的存檔，其餘仍是原有存檔。遊戲將在下次啟動時嘗試完成匯入。"
+
+#: src/viewer/main.cpp
+msgid ""
+"The saves from before the import are in\n"
+"{0}"
+msgstr ""
+"匯入前的存檔位於：\n"
+"{0}"
+
 #: src/viewer/setup.cpp
 msgid "Any file"
 msgstr "任意檔案"

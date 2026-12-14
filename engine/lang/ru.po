@@ -67,6 +67,20 @@ msgstr "Предыдущие сохранения сохранены в резе
 msgid "Load from the title."
 msgstr "Загрузите сохранение с главного экрана."
 
+#: src/viewer/main.cpp
+msgid ""
+"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+msgstr ""
+"Импорт сохранений Vita был прерван и завершён лишь частично: часть сохранений уже импортирована, остальные остались прежними. Игра попробует завершить его при следующем запуске."
+
+#: src/viewer/main.cpp
+msgid ""
+"The saves from before the import are in\n"
+"{0}"
+msgstr ""
+"Сохранения, сделанные до импорта, находятся в\n"
+"{0}"
+
 #: src/viewer/setup.cpp
 msgid "Any file"
 msgstr "Любой файл"

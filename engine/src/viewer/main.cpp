@@ -1206,7 +1206,34 @@ int main(int argc, char** argv) {
             for (const char* f : {"ios", "android", "vita", "font"}) SDL_CreateDirectory((places.front() + f).c_str());
     }
 #endif
+    // an import of Vita saves the game was stopped in (Options' Import): finished from its stage before any save is read -
+    // or, if it can't be, left as it is (its backup holds the previous saves). One left half done - some of its saves in
+    // place, the others the previous ones - is told to the player too, once the text is in their language (below). The
+    // profile folder Options' Import writes to (saveImportAnswer's)
+    const vitaimport::Resumed resumed = vitaimport::resume(std::filesystem::path(Viewer::savePath()).parent_path().u8string());
+    switch (resumed.outcome) {
+    case vitaimport::Resumed::Finished: SDL_Log("vita import: an interrupted import finished: %s", resumed.detail.c_str()); break;
+    case vitaimport::Resumed::Partial:
+        SDL_Log("vita import: an interrupted import can't be finished now, %zu of its files in place; its marker, stage and backup "
+                "kept: %s", resumed.placed, resumed.detail.c_str());
+        break;
+    case vitaimport::Resumed::Failed:
+        SDL_Log("vita import: an interrupted import can't be finished now, none of its files in place; its marker, stage and "
+                "backup kept: %s", resumed.detail.c_str());
+        break;
+    case vitaimport::Resumed::MarkerLeft: SDL_Log("vita import: an interrupted import finished, but %s", resumed.detail.c_str()); break;
+    case vitaimport::Resumed::None: break;
+    }
     startUiText(); // (the setup's dialogs in the player's language)
+    if (resumed.outcome == vitaimport::Resumed::Partial) { // (before the title: its slots are a mix of the import's and the previous saves)
+        // (a capture's, an export's, --explore's or a test's virtual controller's run: logged above, no window)
+        const bool quiet = !capture.empty() || exportTextures || exportModels || !exploreDir.empty() || std::getenv("CR2_PAD_SCRIPT");
+        const std::string told =
+            std::string(tr("An import of Vita saves was cut short and could only be partly finished: some saves are the imported "
+                           "ones, the others are still the ones from before. The game tries to finish it at the next start.")) +
+            (resumed.backup.empty() ? std::string() : "\n\n" + trf("The saves from before the import are in\n{0}", {resumed.backup}));
+        if (!quiet) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Chaos Rings II", told.c_str(), nullptr);
+    }
     if (data.empty()) { // (CR2_DATA, else a copy in a game folder: vita/, android/, ios/ ...)
         searched = dataPlaces();
         for (const std::string& place : searched) unbundle(place + "android");

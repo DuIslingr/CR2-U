@@ -65,6 +65,20 @@ msgstr "以前のセーブをバックアップしました。"
 msgid "Load from the title."
 msgstr "タイトル画面からロードしてください。"
 
+#: src/viewer/main.cpp
+msgid ""
+"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+msgstr ""
+"Vitaのセーブの取り込みが中断され、一部しか完了できませんでした。一部のセーブは取り込んだものに、残りは以前のままになっています。次回の起動時に完了を試みます。"
+
+#: src/viewer/main.cpp
+msgid ""
+"The saves from before the import are in\n"
+"{0}"
+msgstr ""
+"取り込み前のセーブの保存先：\n"
+"{0}"
+
 #: src/viewer/setup.cpp
 msgid "Any file"
 msgstr "すべてのファイル"

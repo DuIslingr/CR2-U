@@ -894,6 +894,7 @@ static cr2::SetupGame cr2SetupGame() {
     setup.trilogyAddon = "DIESEL2000ADDCON"; // (the Prequel Trilogy keeps the game's data in its add-on)
     setup.obbHint = "main.212.com.square_enix.chaosrings2gp.obb";
     setup.package = "com.square_enix.chaosrings2gp";
+    setup.iosApp = "ChaosRings2"; // (the iPad's ChaosRings2enHD.app)
     setup.oneRelease = true; // (one copy is the game)
     setup.vitaProgram = true; // (the maps' table is in it: an encrypted one - a dump's, the trilogy's CR2.self - decrypted beside it)
     auto archiveIs = [](const std::string& p, const char* tail) {
@@ -1115,7 +1116,7 @@ int main(int argc, char** argv) {
                     std::printf("progress %.3f Unpacking %s\n", std::clamp(f, 0.0, 1.0), what.c_str());
                     std::fflush(stdout);
                 }, &failed);
-                for (const std::string& f : failed) std::printf("%s could not be unpacked into %sandroid/unpacked (is there room? about 1 GB for the OBB)\n", f.c_str(), place.c_str());
+                for (const std::string& f : failed) std::printf("%s could not be unpacked into %sandroid/.cr2.apks (is there room? about 1 GB for the OBB)\n", f.c_str(), place.c_str());
                 if (!failed.empty() && (!listed || same(place, root))) held = true;
             }
             return !held && !cr2::resolveArchive(cr2::defaultArchive(places)).empty();
@@ -1173,7 +1174,7 @@ int main(int argc, char** argv) {
         upscale.ratio = q->ratio;
     }
     // An Android bundle (.xapk, .apks, a .zip of the OBB and APK) in android/ - put there by hand or by the
-    // setup -, or given: its OBB and APKs unpacked once into android/unpacked/ (about 1 GB for the OBB: a while,
+    // setup -, or given: its OBB and APKs unpacked once into android/.cr2.apks/ (about 1 GB for the OBB: a while,
     // before any window - a progress window over it, else the game seems to hang). Not for captures and exports
     auto unbundle = [&](const std::string& folder) {
         std::error_code ec;
@@ -1183,10 +1184,10 @@ int main(int argc, char** argv) {
         cr2::unpackAndroidBundles(folder, quiet ? std::function<void(const std::string&, double)>() : cr2::progressWindow(cr2SetupGame(), "First start - unpacking"), &failed);
         if (failed.empty()) return;
         std::string names;
-        for (const std::string& f : failed) names += "\n  " + f, SDL_Log("unpacking: %s could not be unpacked into %s/unpacked", f.c_str(), folder.c_str());
+        for (const std::string& f : failed) names += "\n  " + f, SDL_Log("unpacking: %s could not be unpacked into %s/.cr2.apks", f.c_str(), folder.c_str());
         if (!quiet && argc <= 1)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Chaos Rings II",
-                                     ("These could not be unpacked into\n" + folder + "/unpacked/ (is there room? about 1 GB for the OBB):" + names).c_str(), nullptr);
+                                     ("These could not be unpacked into\n" + folder + "/.cr2.apks/ (is there room? about 1 GB for the OBB):" + names).c_str(), nullptr);
     };
     if (!data.empty()) { // (--data or CR2_DATA naming a bundle, or the folder it lies in)
         std::error_code ec;

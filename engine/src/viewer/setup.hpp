@@ -39,6 +39,8 @@ struct SetupGame {
     const char* trilogyAddon = ""; // the trilogy's add-on with its data (ux0/addcont/PCSG00457/"DIESEL1000ADDCON"; "" none - CR3's in the app)
     const char* obbHint = "";    // the expansion file's name ("main.100.com...obb"; or a hint, for the message)
     const char* package = "";    // the Android package ("com.square_enix.chaosrings"; "" none): APKs beside a pick that carry it go along
+    const char* iosApp = "";     // the iOS release's app's name, its start ("ChaosRings2": ChaosRings2enHD.app; "" unknown):
+                                 // an earlier build's untagged leftovers of that name in ios/ are this port's own (removeLeftovers)
     bool oneRelease = false;     // (CR2-U, CR3-U: one copy is the game; the others aren't added to it)
     bool vitaProgram = false;    // (CR2-U: the Vita program read too - an encrypted one decrypted beside it, <name>.elf)
     // whether a folder holds the release (the .app's / its data folder; an Android folder or OBB; a Vita game folder)
@@ -77,7 +79,7 @@ bool runSetup(const SetupGame& game, const std::string& folder, const std::strin
 bool installDroppedVita(const SetupGame& game, const std::string& folder, SetupResult& out, bool quiet = false);
 
 // An iOS release's .ipa copied by hand into the game folder's ios/: its Payload/<name>.app unpacked
-// there (as the setup's iOS button does), with a progress window, once - ios/.unpacked lists those
+// there (as the setup's iOS button does), with a progress window, once - ios/.cr2.unpacked lists those
 // done. Nothing to do (no .ipa there, one unpacked already, or an unpacked .app there): false at once
 bool installDroppedIpa(const SetupGame& game, const std::string& folder, bool quiet = false);
 
@@ -114,6 +116,22 @@ std::function<void(const std::string&, double)> progressWindow(const SetupGame& 
 // replaces an earlier one of the same name - false: nothing replaced, `error` empty
 bool unpackIpa(const std::string& ipa, const std::string& folder, std::string& app, std::string* error,
                const std::function<void(double)>& progress = {}, const std::function<bool(const std::string&)>& usable = {});
+
+// What a setup leaves in the game folder for a while - staged, set aside, recorded - carries the port's tag (kOwnTag),
+// so that the four ports in one game folder (an AppImage's, /Applications) never sweep, put back or read another's:
+//   <game folder>/.cr2.picked/   the picks handed over as URIs, copied in (a phone's)
+//   <dir>/<name>.cr2.part        a copy being made (a folder or a file), renamed to <name> once whole
+//   <dir>/<name>.cr2.old         the copy there before, set aside till the new one is in
+//   <dir>/.cr2.unpack/           an archive unpacked (vita/, translation/), gone after
+//   vita/.cr2.addon.part/        the trilogy's add-on decrypted, merged into the staged copy
+//   <dir>/.cr2.unpacked          the files dropped into ios/, vita/, translation/ that were dealt with
+//   android/.cr2.apks/           an Android bundle's OBB and APKs, unpacked (assets/release.hpp; kept - the game reads
+//                                them there. The untagged android/unpacked/ earlier builds used: never read or written)
+// (but the trilogy's shared vita/PCSG00457.part/, .old/, .carried, .lock - the four ports' one protocol -: untagged, as
+// all take them; the game folder's cr2-prepare.lock and cr2-setup.done are named for this port already. Earlier builds
+// tagged none: their untagged <dir>/.unpacked, any port's, is read alone where this game's copy of that kind is in
+// place, and never written; removeLeftovers takes their untagged leftovers only where the name is this game's)
+inline constexpr char kOwnTag[] = "cr2";
 
 // The game's folder from a Vita3K folder (its own, or the pref path its config.yml names: ux0/app/<id>),
 // ux0, the app folder, the game's folder itself or the trilogy's; "" none

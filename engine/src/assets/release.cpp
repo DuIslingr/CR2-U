@@ -93,17 +93,27 @@ std::string defaultArchive(const std::vector<std::string>& places) {
         std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return char(std::tolower(c)); });
         return n == "cr1" || n == "cro" || n == "cr3" || n == "diesel1000addcon" || n == "dieselom00addcon";
     };
+    // (nor what a setup - maybe another port's, in a game folder they share - has there for a while: a hidden folder (an
+    // archive being unpacked), any port's staged copy (<name>.part, the trilogy's PCSG00457.part/ with CR2/ carried into
+    // it), another's set-aside one. This port's own set aside - <name>.cr2.old (viewer/setup.hpp's kOwnTag), an earlier
+    // build's PCSG00498.old, the trilogy's shared PCSG00457.old - is a copy: a setup puts it back)
+    auto staging = [](const fs::path& p) {
+        std::string n = p.filename().string();
+        std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (n.empty() || n[0] == '.' || endsWith(n, ".part")) return true;
+        return endsWith(n, ".old") && !endsWith(n, ".cr2.old") && n != "pcsg00457.old" && n != "pcsg00498.old";
+    };
     auto below = [&](const std::string& dir) {
         std::vector<std::string> out{dir};
         std::vector<std::string> one;
         for (const fs::directory_entry& e : fs::directory_iterator(dir, ec))
-            if (e.is_directory(ec) && !otherGame(e.path())) one.push_back(e.path().string());
+            if (e.is_directory(ec) && !otherGame(e.path()) && !staging(e.path())) one.push_back(e.path().string());
         std::sort(one.begin(), one.end());
         for (const std::string& a : one) {
             out.push_back(a);
             std::vector<std::string> two;
             for (const fs::directory_entry& e : fs::directory_iterator(a, ec))
-                if (e.is_directory(ec) && !otherGame(e.path())) two.push_back(e.path().string());
+                if (e.is_directory(ec) && !otherGame(e.path()) && !staging(e.path())) two.push_back(e.path().string());
             std::sort(two.begin(), two.end());
             out.insert(out.end(), two.begin(), two.end());
         }

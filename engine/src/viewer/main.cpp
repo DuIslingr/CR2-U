@@ -894,6 +894,7 @@ static cr2::SetupGame cr2SetupGame() {
     setup.trilogyAddon = "DIESEL2000ADDCON"; // (the Prequel Trilogy keeps the game's data in its add-on)
     setup.obbHint = "main.212.com.square_enix.chaosrings2gp.obb";
     setup.package = "com.square_enix.chaosrings2gp";
+    setup.iosApp = "ChaosRings2"; // (the iPad's ChaosRings2enHD.app)
     setup.oneRelease = true; // (one copy is the game)
     setup.vitaProgram = true; // (the maps' table is in it: an encrypted one - a dump's, the trilogy's CR2.self - decrypted beside it)
     auto archiveIs = [](const std::string& p, const char* tail) {

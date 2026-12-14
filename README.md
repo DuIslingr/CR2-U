@@ -109,8 +109,9 @@ folder holding `cr2view` (or `cr2view.exe`, `cr2view.app`, the AppImage). On And
 - A still-encrypted Vita dump in `vita/` (its `app/`, and `addcont/` for the Prequel Trilogy) is decrypted on the next
   start, on a phone too, once there is room for the decrypted copy. Delete the dump afterwards.
 - An `.xapk`, an `.apks` or a `.zip` of the APK and OBB in `android/` is unpacked once on the next start into
-  `android/unpacked/` (about **1 GB** of free space for the OBB; that start takes a while, with a progress window). Later
-  starts reuse it; the bundle itself can be deleted afterwards.
+  `android/.cr2.apks/`, a hidden folder (about **1 GB** of free space for the OBB; that start takes a while, with a
+  progress window). Later starts reuse it; the bundle itself can be deleted afterwards. An `android/unpacked/` an
+  earlier version made is no longer read (another port may use that name): the bundle is unpacked again.
 - An `.ipa` in `ios/` is unpacked once on the next start into its `ChaosRings2enHD.app` there (with a progress window);
   the `.ipa` can be deleted afterwards.
 - **Fonts:** a font in `font/` takes the game's font's place (one without Japanese / Chinese / Korean characters), or goes

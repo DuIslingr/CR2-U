@@ -125,6 +125,8 @@ bool unpackIpa(const std::string& ipa, const std::string& folder, std::string& a
 //   <dir>/.cr2.unpack/           an archive unpacked (vita/, translation/), gone after
 //   vita/.cr2.addon.part/        the trilogy's add-on decrypted, merged into the staged copy
 //   <dir>/.cr2.unpacked          the files dropped into ios/, vita/, translation/ that were dealt with
+//   android/.cr2.apks/           an Android bundle's OBB and APKs, unpacked (assets/release.hpp; kept - the game reads
+//                                them there. The untagged android/unpacked/ earlier builds used: never read or written)
 // (but the trilogy's shared vita/PCSG00457.part/, .old/, .carried, .lock - the four ports' one protocol -: untagged, as
 // all take them; the game folder's cr2-prepare.lock and cr2-setup.done are named for this port already. Earlier builds
 // tagged none: their untagged <dir>/.unpacked, any port's, is read alone where this game's copy of that kind is in

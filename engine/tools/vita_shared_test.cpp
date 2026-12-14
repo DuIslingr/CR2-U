@@ -357,19 +357,30 @@ int main() {
         check(!has(solo + "vita/PCSG00457.carried"), "a stale list cleared by a setup with nothing to carry");
     }
 
-    // an Android bundle in a shared android/ unpacked into unpacked/ only when it is CR2's (its OBB in it, its package
-    // named - whole: another game's that extends it isn't): another game's .apks - its base.apk any game's name - is
-    // left as it is, and doesn't make an Android copy
+    // an Android bundle in a shared android/ unpacked into CR2's own .cr2.apks/ only when it is CR2's (its OBB in it,
+    // its package named - whole: another game's that extends it isn't): another game's .apks - its base.apk any game's
+    // name - is left as it is, and doesn't make an Android copy. The untagged unpacked/ (CR3-U's, or an earlier build's)
+    // is neither written, removed nor read
     {
         const std::string a = (root / "bundles").u8string() + "/android/";
         write(a + "main.212.com.square_enix.chaosrings2gp.obb", "obb");
+        write(a + "unpacked/base.apk", "cr3"); // (CR3-U's, as its own build leaves it)
         storedZip(a + "other.apks", {{"base.apk", "other"}, {"meta.sai_v2.json", "{\"package\":\"com.square_enix.chaosrings2gpro\"}"}});
         check(!cr2::androidBundleOk(noSlash(a)), "another game's .apks beside CR2's OBB isn't CR2's Android release");
-        check(cr2::unpackAndroidBundles(noSlash(a)) && !has(a + "unpacked/base.apk"), "another game's .apks not unpacked");
+        check(cr2::unpackAndroidBundles(noSlash(a)) && !has(a + ".cr2.apks/base.apk"), "another game's .apks not unpacked");
+        std::vector<uint8_t> got;
+        check(!cr2::androidFile(a + "main.212.com.square_enix.chaosrings2gp.obb", "base.apk", got), "the untagged unpacked/ not read");
         storedZip(a + "cr2.apks", {{"base.apk", "cr2"}, {"meta.sai_v2.json", "{\"package\":\"com.square_enix.chaosrings2gp\"}"}});
         check(cr2::androidBundleOk(noSlash(a)), "CR2's .apks (its metadata names the package) with the OBB is");
-        check(cr2::unpackAndroidBundles(noSlash(a)) && read(a + "unpacked/base.apk") == "cr2" && !has(a + "unpacked/base.apk.cr2.part"),
-              "CR2's .apks unpacked, the other's base.apk not over it, nothing staged left");
+        check(cr2::unpackAndroidBundles(noSlash(a)) && read(a + ".cr2.apks/base.apk") == "cr2" && !has(a + ".cr2.apks/base.apk.cr2.part"),
+              "CR2's .apks unpacked into .cr2.apks/, the other's base.apk not over it, nothing staged left");
+        check(cr2::androidFile(a + "main.212.com.square_enix.chaosrings2gp.obb", "base.apk", got) && std::string(got.begin(), got.end()) == "cr2",
+              "the game reads CR2's .cr2.apks/, not unpacked/");
+        check(read(a + "unpacked/base.apk") == "cr3" && fs::directory_iterator(fs::u8path(a + "unpacked")) != fs::directory_iterator(),
+              "the untagged unpacked/ left as it was");
+        int inUnpacked = 0;
+        for (const auto& e : fs::directory_iterator(fs::u8path(a + "unpacked"), ec)) (void)e, ++inUnpacked;
+        check(inUnpacked == 1, "nothing written into the untagged unpacked/");
     }
 
     // whose copy vita/ holds: any port's staged copy (CR2 carried into the trilogy's PCSG00457.part/), another's set

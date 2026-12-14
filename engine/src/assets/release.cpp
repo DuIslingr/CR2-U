@@ -22,6 +22,11 @@ namespace fs = std::filesystem;
 
 constexpr const char* kObbPackage = ".com.square_enix.chaosrings2gp.obb";
 constexpr const char* kAndroidLibrary = "lib/armeabi-v7a/libChaosRings2.so";
+// Where an Android bundle's OBB and APKs are unpacked, in the bundle's folder: this port's own (viewer/setup.hpp's
+// kOwnTag, .<tag>.<role> as the other ports' - CR3-U's .cr3.apks/). The untagged unpacked/ earlier builds used is
+// CR3-U's too in a shared android/ - its base.apk any game's name: never written, removed or read here; a bundle
+// still there is unpacked again into this one
+constexpr const char* kUnpacked = ".cr2.apks";
 
 uint16_t le16(const uint8_t* p) { return uint16_t(p[0] | p[1] << 8); }
 uint32_t le32(const uint8_t* p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
@@ -70,10 +75,11 @@ std::string resolveArchive(const std::string& path) {
     std::string top = path;
     while (top.size() > 1 && (top.back() == '/' || top.back() == '\\')) top.pop_back();
     // the folder itself, then where each release keeps its archive under its own folder: the
-    // Vita's PCSG00498 (CR2/resources/), the iPad's unpacked .ipa (Payload/ChaosRings2enHD.app/)
-    for (const char* sub : {"", "/unpacked", "/resources", "/CR2/resources", "/ChaosRings2enHD.app", "/Payload/ChaosRings2enHD.app"}) {
+    // Vita's PCSG00498 (CR2/resources/), the iPad's unpacked .ipa (Payload/ChaosRings2enHD.app/), an
+    // Android bundle's unpacked OBB (kUnpacked: hidden, so asked for by name - below() passes over it)
+    for (const std::string& sub : std::vector<std::string>{"", "/" + std::string(kUnpacked), "/resources", "/CR2/resources", "/ChaosRings2enHD.app", "/Payload/ChaosRings2enHD.app"}) {
         const std::string dir = top + sub;
-        if (*sub && !fs::is_directory(dir, ec)) continue;
+        if (!sub.empty() && !fs::is_directory(dir, ec)) continue;
         const std::vector<std::string> files = filesIn(dir);
         for (const std::string& n : files)
             if (n.compare(0, 5, "main.") == 0 && endsWith(n, kObbPackage)) return dir + "/" + n;
@@ -101,7 +107,7 @@ std::string defaultArchive(const std::vector<std::string>& places) {
     auto staging = [](const fs::path& p) {
         std::string n = p.filename().string();
         std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-        if (n.empty() || n[0] == '.' || endsWith(n, ".part")) return true;
+        if (n.empty() || n[0] == '.' || endsWith(n, ".part") || n == "unpacked") return true; // (unpacked/: kUnpacked's)
         return endsWith(n, ".old") && !endsWith(n, ".cr2.old") && n != "pcsg00457.old" && n != "pcsg00498.old";
     };
     auto below = [&](const std::string& dir) {
@@ -249,7 +255,7 @@ bool namesPackage(const std::string& text) {
 // whether a bundle (its entries `all`) is CR2's: its OBB in it, or its package named - in the bundle's own name, an
 // entry's, or a small metadata file's (an .xapk's manifest.json or info.json, an .apks' meta.sai_v2.json / v1, read
 // in memory). In a game folder the four ports share, another game's .apks lies in android/ too: its APKs' names
-// (base.apk, split_config.*.apk) are any game's, and unpacked they would take CR2's place in unpacked/ - not shown
+// (base.apk, split_config.*.apk) are any game's, and unpacked they would take CR2's place in kUnpacked - not shown
 // CR2's, nothing of it is unpacked (as CRO-U's gameBundle)
 bool gameBundle(const std::string& bundle, const std::vector<ZipItem>& all) {
     if (namesPackage(baseOf(bundle))) return true;
@@ -288,8 +294,8 @@ std::vector<ZipItem> bundleParts(const std::string& bundle) {
     return out;
 }
 
-// An entry's name as a file in unpacked/: its last part, and only a plain name - not "", "." or "..",
-// nor one with a drive ("C:x.apk" joined to a path on Windows replaces it, out of unpacked/)
+// An entry's name as a file in kUnpacked: its last part, and only a plain name - not "", "." or "..",
+// nor one with a drive ("C:x.apk" joined to a path on Windows replaces it, out of kUnpacked)
 std::string unpackedName(const std::string& entry) {
     const std::string n = baseOf(entry);
     if (n.empty() || n == "." || n == ".." || n.find(':') != std::string::npos) return {};
@@ -347,7 +353,7 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
         fs::path to;
     };
     std::vector<Pending> pending;
-    std::vector<fs::path> taken; // (each part in unpacked/ the first bundle's - by name - that has it: two with a base.apk
+    std::vector<fs::path> taken; // (each part in kUnpacked the first bundle's - by name - that has it: two with a base.apk
                                  // each unpacked the one the other's start had put there, every start)
     uint64_t total = 0;
     std::error_code ec;
@@ -356,7 +362,7 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
         for (const ZipItem& e : bundleParts(folder + "/" + n)) {
             const std::string base = unpackedName(e.name);
             if (base.empty()) continue;
-            const fs::path to = fs::path(folder) / "unpacked" / base;
+            const fs::path to = fs::path(folder) / kUnpacked / base;
             if (std::find(taken.begin(), taken.end(), to) != taken.end()) continue;
             taken.push_back(to);
             if (unpackedBefore(to, e)) continue;
@@ -375,7 +381,7 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
         std::FILE* f = std::fopen(p.bundle.c_str(), "rb");
         uint64_t at = 0;
         fs::create_directories(p.to.parent_path(), ec);
-        const fs::path part = p.to.string() + ".cr2.part"; // (viewer/setup.hpp's kOwnTag: CR2's own in a shared android/)
+        const fs::path part = p.to.string() + ".cr2.part"; // (viewer/setup.hpp's kOwnTag)
         // (a stored entry is its own size; never more written than the entry says it unpacks to)
         const bool sane = p.entry.method != 0 || p.entry.packed == p.entry.size;
         std::FILE* o = sane && f && zipData(f, p.entry, at) && seekTo(f, at) ? std::fopen(part.string().c_str(), "wb") : nullptr;
@@ -512,9 +518,9 @@ bool androidFileIn(const std::string& dir, const std::string& name, std::vector<
 bool androidFile(const std::string& archivePath, const std::string& name, std::vector<uint8_t>& out, std::string* from) {
     const std::string top = folderOf(resolveArchive(archivePath));
     // (the folder, and what a bundle there was unpacked into - or, the OBB itself unpacked, the
-    // folder above it, where its APKs may lie loose)
-    std::vector<std::string> dirs{top, top + "/unpacked"};
-    if (baseOf(top) == "unpacked") dirs.push_back(folderOf(top));
+    // folder above it, where its APKs may lie loose. Never the untagged unpacked/: kUnpacked)
+    std::vector<std::string> dirs{top, top + "/" + kUnpacked};
+    if (baseOf(top) == kUnpacked) dirs.push_back(folderOf(top));
     for (const std::string& dir : dirs)
         if (androidFileIn(dir, name, out, from)) return true;
     return false;

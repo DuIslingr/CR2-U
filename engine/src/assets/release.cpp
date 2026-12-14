@@ -7,6 +7,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <mutex>
 #include <system_error>
 
 #ifdef CR2_HAVE_ZLIB
@@ -236,8 +237,34 @@ bool isGameObb(const std::string& name) {
     const std::string n = baseOf(name);
     return n.compare(0, 5, "main.") == 0 && endsWith(n, kObbPackage);
 }
+// whether `text` names CR2's Android package (kObbPackage's) as a whole word: CR1's com.square_enix.chaosrings is
+// the start of other games' packages - so is any one of a name the next one extends
+bool namesPackage(const std::string& text) {
+    const std::string obb = kObbPackage, pkg = obb.substr(1, obb.size() - 5), low = lowerCase(text);
+    auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    for (size_t at = low.find(pkg); at != std::string::npos; at = low.find(pkg, at + 1))
+        if ((at == 0 || !word(low[at - 1])) && (at + pkg.size() == low.size() || !word(low[at + pkg.size()]))) return true;
+    return false;
+}
+// whether a bundle (its entries `all`) is CR2's: its OBB in it, or its package named - in the bundle's own name, an
+// entry's, or a small metadata file's (an .xapk's manifest.json or info.json, an .apks' meta.sai_v2.json / v1, read
+// in memory). In a game folder the four ports share, another game's .apks lies in android/ too: its APKs' names
+// (base.apk, split_config.*.apk) are any game's, and unpacked they would take CR2's place in unpacked/ - not shown
+// CR2's, nothing of it is unpacked (as CRO-U's gameBundle)
+bool gameBundle(const std::string& bundle, const std::vector<ZipItem>& all) {
+    if (namesPackage(baseOf(bundle))) return true;
+    for (const ZipItem& e : all)
+        if (isGameObb(e.name) || namesPackage(e.name)) return true;
+    for (const ZipItem& e : all) {
+        const std::string n = lowerCase(baseOf(e.name));
+        if (e.size > (64u << 10) || (n != "manifest.json" && n != "info.json" && n != "meta.sai_v2.json" && n != "meta.sai_v1.json")) continue;
+        std::vector<uint8_t> text;
+        if (readZipEntry(bundle, e.name, text) && namesPackage(std::string(text.begin(), text.end()))) return true;
+    }
+    return false;
+}
 // what of a bundle the port needs: the OBB and the APKs (a .zip only when it holds the OBB - not
-// any zip lying there)
+// any zip lying there; an .apks / .xapk only when it is CR2's - gameBundle)
 std::vector<ZipItem> bundleParts(const std::string& bundle) {
     std::vector<ZipItem> all, out;
     std::FILE* f = std::fopen(bundle.c_str(), "rb");
@@ -247,6 +274,15 @@ std::vector<ZipItem> bundleParts(const std::string& bundle) {
     if (!listed) return out;
     const bool obb = std::any_of(all.begin(), all.end(), [](const ZipItem& e) { return isGameObb(e.name); });
     if (endsWith(lowerCase(bundle), ".zip") && !obb) return out;
+    if (!obb && !gameBundle(bundle, all)) { // (said once a run, not at each look: androidBundleOk's and the unpacking's)
+        static std::mutex m;
+        static std::vector<std::string> said;
+        const std::lock_guard<std::mutex> hold(m);
+        if (std::find(said.begin(), said.end(), bundle) == said.end())
+            said.push_back(bundle), std::fprintf(stderr, "unpacking: %s isn't Chaos Rings II's (no OBB, no %s named) - left as it is\n", bundle.c_str(),
+                                                  std::string(kObbPackage).substr(1, std::strlen(kObbPackage) - 5).c_str());
+        return out;
+    }
     for (const ZipItem& e : all)
         if ((isGameObb(e.name) || endsWith(lowerCase(e.name), ".apk")) && (e.method == 0 || e.method == 8)) out.push_back(e);
     return out;
@@ -339,7 +375,7 @@ bool unpackAndroidBundles(const std::string& folder, const std::function<void(co
         std::FILE* f = std::fopen(p.bundle.c_str(), "rb");
         uint64_t at = 0;
         fs::create_directories(p.to.parent_path(), ec);
-        const fs::path part = p.to.string() + ".part";
+        const fs::path part = p.to.string() + ".cr2.part"; // (viewer/setup.hpp's kOwnTag: CR2's own in a shared android/)
         // (a stored entry is its own size; never more written than the entry says it unpacks to)
         const bool sane = p.entry.method != 0 || p.entry.packed == p.entry.size;
         std::FILE* o = sane && f && zipData(f, p.entry, at) && seekTo(f, at) ? std::fopen(part.string().c_str(), "wb") : nullptr;

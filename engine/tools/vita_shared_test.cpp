@@ -54,6 +54,33 @@ int main() {
     };
     const auto move = [&](const std::string& from, const std::string& to) { fs::rename(fs::u8path(from), fs::u8path(to), ec); };
     const auto noSlash = [](std::string p) { return p.pop_back(), p; };
+    // a stored zip of `entries` (name, bytes) at `path`, its CRCs right (an .ipa, an .apks)
+    const auto storedZip = [&](const std::string& path, const std::vector<std::pair<std::string, std::string>>& entries) {
+        std::string z, dir;
+        auto u16 = [](std::string& o, unsigned x) { o += char(x & 0xff), o += char(x >> 8 & 0xff); };
+        auto u32 = [&](std::string& o, unsigned x) { u16(o, x & 0xffff), u16(o, x >> 16); };
+        auto crc = [](const std::string& d) {
+            unsigned c = 0xffffffffu;
+            for (unsigned char b : d) {
+                c ^= b;
+                for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u)));
+            }
+            return ~c;
+        };
+        for (const auto& [name, data] : entries) {
+            const unsigned at = unsigned(z.size()), c = crc(data), n = unsigned(data.size());
+            u32(z, 0x04034b50), u16(z, 20), u16(z, 0), u16(z, 0), u16(z, 0), u16(z, 0), u32(z, c), u32(z, n), u32(z, n), u16(z, unsigned(name.size())), u16(z, 0);
+            z += name + data;
+            u32(dir, 0x02014b50), u16(dir, 20), u16(dir, 20), u16(dir, 0), u16(dir, 0), u16(dir, 0), u16(dir, 0), u32(dir, c), u32(dir, n), u32(dir, n);
+            u16(dir, unsigned(name.size())), u16(dir, 0), u16(dir, 0), u16(dir, 0), u16(dir, 0), u32(dir, 0), u32(dir, at);
+            dir += name;
+        }
+        const unsigned cd = unsigned(z.size());
+        z += dir;
+        u32(z, 0x06054b50), u16(z, 0), u16(z, 0), u16(z, unsigned(entries.size())), u16(z, unsigned(entries.size())), u32(z, unsigned(dir.size())), u32(z, cd), u16(z, 0);
+        fs::create_directories(fs::u8path(path).parent_path(), ec);
+        std::ofstream(fs::u8path(path), std::ios::binary).write(z.data(), std::streamsize(z.size()));
+    };
     cr2::SetupGame g; // (CR2-U's, as main.cpp's cr2SetupGame: the Vita copy alone)
     g.title = "Chaos Rings II", g.port = "CR2-U", g.vitaId = "PCSG00498", g.trilogyDir = "CR2", g.trilogyAddon = "DIESEL2000ADDCON";
     g.package = "com.square_enix.chaosrings2gp", g.iosApp = "ChaosRings2"; // (an earlier build's untagged leftovers told by them)
@@ -202,21 +229,7 @@ int main() {
     // ios/.unpacked, with no copy of CR2 in place: looked at once more - CR2's, it is unpacked; their lists untouched
     {
         const std::string ios = game + "ios/", ipa = ios + "cr2.ipa", name = "Payload/ChaosRings2enHD.app/CRDB.ios.mvgl";
-        { // (a stored zip, one entry)
-            std::string z;
-            auto u16 = [&](unsigned x) { z += char(x & 0xff), z += char(x >> 8 & 0xff); };
-            auto u32 = [&](unsigned x) { u16(x & 0xffff), u16(x >> 16); };
-            u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0), u32(0), u32(1), u32(1), u16(unsigned(name.size())), u16(0);
-            z += name + "x";
-            const unsigned cd = unsigned(z.size());
-            u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0), u32(0), u32(1), u32(1), u16(unsigned(name.size()));
-            u16(0), u16(0), u16(0), u16(0), u32(0), u32(0);
-            z += name;
-            const unsigned cdSize = unsigned(z.size()) - cd;
-            u32(0x06054b50), u16(0), u16(0), u16(1), u16(1), u32(cdSize), u32(cd), u16(0);
-            fs::create_directories(fs::u8path(ios), ec); // (ios/ went with the case before)
-            std::ofstream(fs::u8path(ipa), std::ios::binary).write(z.data(), std::streamsize(z.size()));
-        }
+        storedZip(ipa, {{name, "x"}});
         const std::string line = "cr2.ipa " + std::to_string(fs::file_size(fs::u8path(ipa), ec)) + "\n";
         write(ios + ".cro.unpacked", line.c_str()), write(ios + ".unpacked", line.c_str());
         // (CR2's own record naming another file whose name ends in this one's, of its size: no record of this one)
@@ -342,6 +355,21 @@ int main() {
         put(solo + "vita/PCSG00457.carried");
         check(prepare(dump, solo) == 0 && has(solo + "vita/PCSG00457/CR2/resources/CRDB.psp2.mvgl"), "the setup in a fresh folder");
         check(!has(solo + "vita/PCSG00457.carried"), "a stale list cleared by a setup with nothing to carry");
+    }
+
+    // an Android bundle in a shared android/ unpacked into unpacked/ only when it is CR2's (its OBB in it, its package
+    // named - whole: another game's that extends it isn't): another game's .apks - its base.apk any game's name - is
+    // left as it is, and doesn't make an Android copy
+    {
+        const std::string a = (root / "bundles").u8string() + "/android/";
+        write(a + "main.212.com.square_enix.chaosrings2gp.obb", "obb");
+        storedZip(a + "other.apks", {{"base.apk", "other"}, {"meta.sai_v2.json", "{\"package\":\"com.square_enix.chaosrings2gpro\"}"}});
+        check(!cr2::androidBundleOk(noSlash(a)), "another game's .apks beside CR2's OBB isn't CR2's Android release");
+        check(cr2::unpackAndroidBundles(noSlash(a)) && !has(a + "unpacked/base.apk"), "another game's .apks not unpacked");
+        storedZip(a + "cr2.apks", {{"base.apk", "cr2"}, {"meta.sai_v2.json", "{\"package\":\"com.square_enix.chaosrings2gp\"}"}});
+        check(cr2::androidBundleOk(noSlash(a)), "CR2's .apks (its metadata names the package) with the OBB is");
+        check(cr2::unpackAndroidBundles(noSlash(a)) && read(a + "unpacked/base.apk") == "cr2" && !has(a + "unpacked/base.apk.cr2.part"),
+              "CR2's .apks unpacked, the other's base.apk not over it, nothing staged left");
     }
 
     // whose copy vita/ holds: any port's staged copy (CR2 carried into the trilogy's PCSG00457.part/), another's set

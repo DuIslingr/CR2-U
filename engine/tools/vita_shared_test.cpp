@@ -218,13 +218,16 @@ int main() {
         }
         const std::string line = "cr2.ipa " + std::to_string(fs::file_size(fs::u8path(ipa), ec)) + "\n";
         write(ios + ".cro.unpacked", line.c_str()), write(ios + ".unpacked", line.c_str());
+        // (CR2's own record naming another file whose name ends in this one's, of its size: no record of this one)
+        write(ios + ".cr2.unpacked", ("xcr2.ipa" + line.substr(7)).c_str());
         cr2::SetupGame gi = g;
         gi.iosOk = [](const std::string& p) {
             std::error_code e;
             return fs::exists(fs::u8path(p) / "CRDB.ios.mvgl", e);
         };
         check(cr2::installDroppedIpa(gi, game, true) && has(ios + "ChaosRings2enHD.app/CRDB.ios.mvgl"), "an .ipa other lists name: CR2's, unpacked");
-        check(read(ios + ".cr2.unpacked") == line && !has(ios + "ChaosRings2enHD.app.cr2.part"), "listed in CR2's own record, nothing staged left");
+        check(read(ios + ".cr2.unpacked") == "xcr2.ipa" + line.substr(7) + line && !has(ios + "ChaosRings2enHD.app.cr2.part"),
+              "listed in CR2's own record (xcr2.ipa there isn't cr2.ipa), nothing staged left");
         check(read(ios + ".cro.unpacked") == line && read(ios + ".unpacked") == line, "another port's and the untagged record untouched");
         check(!cr2::installDroppedIpa(gi, game, true), "the next start: nothing to do");
     }

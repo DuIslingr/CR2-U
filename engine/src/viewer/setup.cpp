@@ -1947,6 +1947,8 @@ std::string readDoneList(const std::string& path) {
 std::string doneSoFar(const std::string& dir, bool inPlace) {
     return readDoneList(doneRecord(dir)) + (inPlace ? "\n" + readDoneList(dir + ".unpacked") : std::string());
 }
+// `line` ("name size\n") one of the done list's records whole - not the end of another's ("a.zip" in "ba.zip")
+bool listed(const std::string& list, const std::string& line) { return ("\n" + list).find("\n" + line) != std::string::npos; }
 void addDone(const std::string& dir, const std::string& lines) { // (this port's record alone, the lines added to it)
     if (lines.empty()) return;
     std::string why;
@@ -1973,7 +1975,7 @@ std::string unpackDroppedVitaArchive(const SetupGame& g, const std::string& v, s
         if (!(endsWith(lower, ".zip") || endsWith(lower, ".rar") || endsWith(lower, ".7z") || endsWith(lower, ".vpk"))) continue;
         SDL_PathInfo info;
         line = n + " " + std::to_string(SDL_GetPathInfo(p.c_str(), &info) ? info.size : 0) + "\n";
-        if (list.find(line) == std::string::npos) pick = p;
+        if (!listed(list, line)) pick = p;
     }
     SDL_free(names);
     if (pick.empty()) return {};
@@ -2099,7 +2101,7 @@ bool installDroppedIpa(const SetupGame& g, const std::string& folder, bool quiet
     ipas.erase(std::remove_if(ipas.begin(), ipas.end(),
                               [&](const std::string& p) {
                                   SDL_PathInfo info;
-                                  return list.find(baseName(p) + " " + std::to_string(SDL_GetPathInfo(p.c_str(), &info) ? info.size : 0) + "\n") != std::string::npos;
+                                  return listed(list, baseName(p) + " " + std::to_string(SDL_GetPathInfo(p.c_str(), &info) ? info.size : 0) + "\n");
                               }),
                ipas.end());
     std::string added;
@@ -2158,7 +2160,7 @@ bool installDroppedPatch(const SetupGame& g, const std::string& folder, bool qui
         if (!(endsWith(n, ".rar") || endsWith(n, ".zip") || endsWith(n, ".7z"))) continue;
         SDL_PathInfo info;
         const std::string line = n + " " + std::to_string(SDL_GetPathInfo(p.c_str(), &info) ? info.size : 0) + "\n";
-        if (list.find(line) == std::string::npos) archives.push_back(p);
+        if (!listed(list, line)) archives.push_back(p);
     }
     SDL_free(names);
     if (archives.empty()) return false;

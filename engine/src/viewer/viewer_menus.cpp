@@ -254,7 +254,8 @@ bool Viewer::menuPointerUp(float x, float y) {
     return true;
 }
 void Viewer::pointerActivate(float fx, float fy) {
-    if (overFast(fx, fy)) fastHeld = true; // (the fast-forward button: held, not a tap)
+    if (quitAskClick(fx, fy)) {}
+    else if (overFast(fx, fy)) fastHeld = true; // (the fast-forward button: held, not a tap)
     else if (titleMenu.stage) titleClick(fx, fy);
     else if (yesNoClick(fx, fy)) {}
     else if (battleMode && (choosing || gameOver.stage == 8)) battleClick(fx, fy); // (the commands; the game over's question)
@@ -1837,6 +1838,11 @@ SDL_Keycode Viewer::padButtonKey(SDL_GamepadButton b) const {
 // them); false - none took it (the model viewer's own keys then)
 bool Viewer::gameKey(SDL_Keycode k) {
     if (askKey(k)) return true; // (a question's focus; Return on No, Backspace - its No)
+    if (quitAskAt >= 0) { // (Esc's quit question: Y / Return yes, N / Backspace / Esc no; the rest held back)
+        if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_Y) quitAnswer(true);
+        else if (k == SDLK_N) quitAnswer(false);
+        return true;
+    }
     if (yesNoShown()) { // (an event's yes / no: Y or Return yes, N or Backspace no)
         if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_Y) answerYesNo(true);
         else if (k == SDLK_BACKSPACE || k == SDLK_N) answerYesNo(false);

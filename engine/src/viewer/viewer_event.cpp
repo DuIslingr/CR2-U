@@ -1291,7 +1291,8 @@ void Viewer::drawTitle() {
         if (a > 0 && white.id) fullFrameQuad(white, kScreen, rgba);
     }
     if (titleRunning()) return;
-    if (tm.stage == 5 || tm.stage == 4) drawTitleButtons(ti, view, 0); // (CircleButtonPose: following their joints)
+    if ((tm.stage == 5 || tm.stage == 4) && quitAskAt < 0) drawTitleButtons(ti, view, 0); // (CircleButtonPose: following their joints;
+                                                                                         // under Esc's question none: they showed through it)
     const bool panel = tm.stage == 6; // (a question: the panel gone - DeleteCircleButton, its parts, the calendar)
     if (tm.stepAt >= 0) age = std::max(std::min(tm.stepFrom, 0.2f) - (uiClock - tm.stepAt), 0.0f); // (a step: the panel or the question played back)
     if (tm.stage == 7 && tm.ask == 107) { // (Load: CreateLoadTitle - menu with menuLoad_io)
@@ -2050,6 +2051,7 @@ bool Viewer::yesNoShown() {
     return ev && ev->yesNoShown();
 }
 int Viewer::askShown() { // (which question is up: 0 none)
+    if (quitAskAt >= 0) return 50;
     if (yesNoShown()) return 1;
     if (battleMode && gameOver.stage == 8) return 2;
     if (campOpen && (campUse == 2 || campUse == 3)) return 10 + campUse;
@@ -2078,6 +2080,53 @@ bool Viewer::askKey(SDL_Keycode& k) {
     }
     if (((k == SDLK_RETURN || k == SDLK_KP_ENTER) && askFocus == 1) || k == SDLK_BACKSPACE) k = SDLK_N;
     return false;
+}
+bool Viewer::quitAskAllowed() const {
+    if (saveImport.active() || settingsOpen) return false;
+    if (titleMenu.stage) return (titleMenu.stage == 3 || titleMenu.stage == 5) && !titleRunning(); // (waiting for the tap; its buttons)
+    return fieldTabShown() && !fieldTabOpen; // (the field with nothing over it)
+}
+void Viewer::openQuitAsk() {
+    if (quitAskAt >= 0 || !quitAskAllowed()) return;
+    quitAskAt = uiClock;
+    noteAsk();
+    askFocus = 1, keysUsed = true; // (No in focus: Return twice doesn't quit by mistake)
+    audio.playSe(0xb4, false);
+    SDL_Log("question: quit the game?");
+}
+void Viewer::quitAnswer(bool yes) {
+    if (quitAskAt < 0) return;
+    quitAskAt = -1;
+    audio.playSe(0xb4, false);
+    SDL_Log("question: quit the game? %s", yes ? "yes" : "no");
+    if (!yes) return;
+    SDL_Event quit{};
+    quit.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&quit); // (as the window's close button)
+}
+void Viewer::drawQuitAsk(int w, int h) {
+    if (quitAskAt < 0) return;
+    if (!quitAskAllowed()) { quitAskAt = -1; return; } // (the screen went on under it - a scene began)
+    Mat4 camera = cr2::mat4Identity();
+    camera[14] = -0.881f;
+    const Mat4 view = cr2::mat4Multiply(uiProjection(w, h), camera);
+    cr2::SceneLighting l;
+    dev->setLighting(l);
+    dev->clearDepth();
+    tapRects.clear(); // (its buttons alone: not the field's tab under it)
+    drawAsk(tr("Quit the game?"), uiClock - quitAskAt, view, w, h, 3205, 3206, false);
+}
+bool Viewer::quitAskClick(float fx, float fy) {
+    if (quitAskAt < 0) return false;
+    const float k = std::min(float(screenW) / 0.96f, float(screenH) / 0.64f);
+    const float x = (fx - 0.5f) * float(screenW) / k, y = (0.5f - fy) * float(screenH) / k;
+    for (const TapRect& r : tapRects)
+        if ((r.id == 3205 || r.id == 3206) && x >= std::min(r.x0, r.x1) && x <= std::max(r.x0, r.x1) && y >= std::min(r.y0, r.y1) &&
+            y <= std::max(r.y0, r.y1)) {
+            quitAnswer(r.id == 3205);
+            break;
+        }
+    return true; // (the buttons take every tap)
 }
 bool Viewer::yesNoClick(float fx, float fy) {
     if (!yesNoShown()) return false;
@@ -2272,6 +2321,7 @@ void Viewer::drawEventUi() {
     drawFieldUi(screenW, screenH);
     drawBattleHud(screenW, screenH);
     drawVistaSlash();
+    drawQuitAsk(screenW, screenH);
     if (battleMode && white.id) { // (a special scene's: Cr3Fade over the battle)
         const float alpha = battleFade.alpha.at(battleClock);
         if (alpha > 0) {

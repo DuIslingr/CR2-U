@@ -1856,6 +1856,15 @@ struct Viewer {
     int askShown();
     void noteAsk();
     bool askLit(bool no) const;
+    // Esc's "Quit the game?" (CR2-U's own, as CR1-U #17 / CRO-U #31: Esc quit at once, from any screen - a
+    // menu's back, a battle, the Vita import's picker): asked over the free field and the title's waiting
+    // screens, No in focus; elsewhere Esc is the menus' back (Backspace). -1: not asked, else its uiClock
+    float quitAskAt = -1;
+    bool quitAskAllowed() const;
+    void openQuitAsk();
+    void quitAnswer(bool yes);
+    void drawQuitAsk(int w, int h);
+    bool quitAskClick(float fx, float fy);
     bool askKey(SDL_Keycode& k);
     bool yesNoClick(float fx, float fy);
     void drawAsk(const std::string& message, float t, const Mat4& view, int w, int h, int yes, int no, bool titleStyle = false, bool notice = false);

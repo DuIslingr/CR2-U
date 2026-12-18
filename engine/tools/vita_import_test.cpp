@@ -107,6 +107,15 @@ int installStopped(const char *self, const fs::path &dest, int stopAfter) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
 }
+// an import's entries left in a profile (stages, markers, a marker's second name, kDone) - the lock aside (CRO-U a82d667)
+int importLeft(const fs::path &d) {
+    int n = 0;
+    for (const auto &f : fs::directory_iterator(d)) {
+        const std::string name = f.path().filename().u8string();
+        n += name.rfind(".vita-import", 0) == 0 && name != kLock;
+    }
+    return n;
+}
 fs::path only(const fs::path &d, const std::string &prefix) {
     fs::path found;
     for (const auto &f : fs::directory_iterator(d))
@@ -384,6 +393,10 @@ int main(int argc, char **argv) {
             // earlier marker is still the profile's - the next start finishes that import - and kept beside it too
             const fs::path gap = stopped("interrupted-before-marker");
             const std::string earlierGap = content(gap / kPending);
+            // (taken back there, in this run: the earlier marker as it was, its second name gone - only it and its stage left)
+            rejects([&] { install(interruptedPlan(), gap.u8string(), [](size_t n) { if (n == 0) throw std::runtime_error("stop"); }); });
+            check(content(gap / kPending) == earlierGap && importLeft(gap) == 2,
+                  "An import taken back before its marker was in place left the earlier marker's second name, or changed it");
             check(installStopped(argv[0], gap, 0) == 7, "The interrupted import didn't stop where it was asked to");
             check(fs::exists(gap / kPending) && content(gap / kPending) == earlierGap,
                   "An import stopped before its marker was in place left the profile with no marker");
@@ -400,7 +413,7 @@ int main(int argc, char **argv) {
             write(doneOver / "save2.txt", "played since");
             rejects([&] { install(interruptedPlan(), doneOver.u8string(), [](size_t n) { if (n == 2) throw std::runtime_error("stop"); }); });
             check(content(doneOver / "save2.txt") == "played since" && !fs::exists(doneOver / kPending) &&
-                      !fs::exists(doneOver / kDone) && only(doneOver, ".vita-import-").empty(),
+                      !fs::exists(doneOver / kDone) && importLeft(doneOver) == 0,
                   "A finished import's marker not cleared by a later import taken back");
             check(resume(doneOver.u8string()).outcome == Resumed::None, "A finished import taken for one cut short");
 #ifndef _WIN32

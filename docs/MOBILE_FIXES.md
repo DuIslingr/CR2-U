@@ -85,3 +85,16 @@ Also corrected from the decompilation (`PartsBase::ChangeAnime` 0x3cf6b8, `IsEnd
 `PartsBase`'s +0x44 is its current animator and the animator's +0x3c its time (+0x44 its start, +0x48 its end), so
 `DeleteNamePlate` and the close set the animation's time to `vstWin_io`'s end and play it backwards - not a texture,
 as OPENING_AUDIT.md's "Not settled" item read it. The animations are static poses, so nothing shown changes.
+
+## The menus' darkening under a safe area (issue #12, 2026-12-18)
+
+The camp's, the save's and the other field menus' `menu` figure darkens the screen's left part with a plain shape
+(mesh 0, untextured, black at alpha ~0.55, running far past the screen's left edge). With a safe-area inset (Camera
+Cutout: Avoid on a phone with a camera hole) the UI's viewport cut it at the safe area, so a strip at the left edge
+stayed undarkened beside the menu. `drawFigure` now draws an untextured UI mesh that runs past the UI's screen over
+the whole frame, at the same pixels (the screen's clip space mapped onto the frame's, as `drawBleeding` does); the
+textured parts - panels, titles, buttons - and the text stay in the safe area. `drawBleeding`'s own meshes are not
+remapped twice. The right side stays undarkened as before: the shape only covers the left part (the original's).
+Checked headless at 2316x1080 with `CR2_SAFE_INSETS=110,0,0,0` (save, camp: the left strip now as dark as the menu's
+side; the vista's band as `drawBleeding` draws it); the 1280x720 save, camp and vista captures without insets are
+pixel-identical to the build before.

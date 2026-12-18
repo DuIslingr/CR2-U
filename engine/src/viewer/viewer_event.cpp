@@ -725,6 +725,8 @@ void Viewer::drawBleeding(ViewFigure& fig, const Mat4& camera, int w, int h) {
         return ba < bb;
     });
     dev->setViewport(float(frameX), float(frameY), float(frameW), float(frameH));
+    const bool onScreen = uiOnScreen; // (drawn over the frame already: not again by drawFigure's own)
+    uiOnScreen = false;
     for (size_t i : order) {
         const std::array<float, 4>& b = box[i];
         // (none off the UI's screen altogether - the vista's name line parked left of it for a nameless line: off the
@@ -738,6 +740,7 @@ void Viewer::drawBleeding(ViewFigure& fig, const Mat4& camera, int w, int h) {
         drawFigure(fig, view.data());
     }
     for (size_t i = 0; i < fig.meshes.size(); ++i) fig.meshes[i].hidden = keep[i];
+    uiOnScreen = onScreen;
     dev->setViewport(float(screenX), float(screenY), float(screenW), float(screenH));
 }
 

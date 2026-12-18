@@ -588,6 +588,10 @@ struct Viewer {
     int frameX = 0, frameY = 0, frameW = 1, frameH = 1;     // the frame the scene fills: under a camera hole, into the corners
     void draw(int fw, int fh);
     void fullFrameQuad(const cr2::Texture& t, const float* v, const float* rgba);
+    // (the UI's pass - its viewport the safe area: its plain shapes running past it drawn on over the whole frame, drawFigure)
+    bool uiOnScreen = false;
+    // a mesh with a vertex past the viewport's edges over `mvp`
+    static bool pastViewport(const ViewMesh& m, const float* mvp);
     void safeInsets(int fw, int fh, int& ix, int& iy) const;
     void placeScreen(int fw, int fh);
     void drawScene(int w, int h);

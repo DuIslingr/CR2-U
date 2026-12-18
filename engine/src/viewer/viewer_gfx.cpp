@@ -1237,8 +1237,38 @@ void Viewer::drawFigure(const ViewFigure& f, const float* mvp) {
                                                             : m.material.textures.count(0x44) ? 0x44
                                                             : (sh.shade & SHADE_OVERLAY)     ? 0x32
                                                                                               : 0x43));
+        // (CR2-U: a plain shape of the UI - untextured: the menus' darkening, a wipe - that runs past the UI's screen goes
+        // on into the strips beside the safe area (Camera Cutout: Avoid), drawn over the whole frame where it lies; the
+        // menus' textured parts stay inside the safe area. The original has no safe area: its shapes reach the screen's
+        // edges, #12)
+        if (uiOnScreen && !m.texture && !m.extraMap && (screenX != frameX || screenY != frameY || screenW != frameW || screenH != frameH) &&
+            pastViewport(m, mvp)) {
+            // (the same pixels: the screen's clip space onto the frame's - drawBleeding's projection, from the mvp given)
+            Mat4 onFrame = cr2::mat4Identity();
+            onFrame[0] = float(screenW) / float(frameW), onFrame[5] = float(screenH) / float(frameH);
+            onFrame[12] = float(2 * (screenX - frameX) + screenW) / float(frameW) - 1.0f;
+            onFrame[13] = 1.0f - float(2 * (screenY - frameY) + screenH) / float(frameH);
+            Mat4 given;
+            std::memcpy(given.data(), mvp, sizeof(float) * 16);
+            const Mat4 whole = cr2::mat4Multiply(onFrame, given);
+            dev->setViewport(float(frameX), float(frameY), float(frameW), float(frameH));
+            dev->drawMesh(m.gpu, m.texture, whole.data(), sh, st);
+            dev->setViewport(float(screenX), float(screenY), float(screenW), float(screenH));
+            continue;
+        }
         dev->drawMesh(m.gpu, m.texture, mvp, sh, st);
     }
+}
+bool Viewer::pastViewport(const ViewMesh& m, const float* mvp) {
+    const size_t n = m.vertices.size() / cr2::kVertexStride;
+    for (size_t i = 0; i < n; ++i) {
+        float p[3];
+        std::memcpy(p, &m.vertices[i * cr2::kVertexStride], sizeof p);
+        const float w = mvp[3] * p[0] + mvp[7] * p[1] + mvp[11] * p[2] + mvp[15];
+        const float x = mvp[0] * p[0] + mvp[4] * p[1] + mvp[8] * p[2] + mvp[12], y = mvp[1] * p[0] + mvp[5] * p[1] + mvp[9] * p[2] + mvp[13];
+        if (std::abs(x) > w * 1.001f || std::abs(y) > w * 1.001f) return true;
+    }
+    return false;
 }
 
 // A painted layer: the 4096-unit quad with its image
@@ -1270,7 +1300,9 @@ void Viewer::draw(int fw, int fh) {
     drawScene(frameW, frameH); // (the scene: all of the frame)
     dev->endScene();
     dev->setViewport(float(screenX), float(screenY), float(screenW), float(screenH)); // (the UI: inside the safe area)
+    uiOnScreen = true;
     drawEventUi(); // (the vista's, or the field's events')
+    uiOnScreen = false;
 }
 // a quad over the whole frame - a fade, a dimming -, not the UI's screen alone; the UI's viewport back after it
 void Viewer::fullFrameQuad(const cr2::Texture& t, const float* v, const float* rgba) {

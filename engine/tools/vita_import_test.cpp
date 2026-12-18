@@ -380,6 +380,20 @@ int main(int argc, char **argv) {
             check(content(overFailed / "save1.txt") == "old" && !fs::exists(overFailed / "save2.txt") &&
                       content(overFailed / kPending) == tools && leftAside == 0 && leftStage == 0,
                   "A failed import over an earlier marker didn't put that marker back");
+            // one over an earlier import recorded finished (its marker and kDone alike), a slot saved since, taken back whole:
+            // the earlier one cleared, not put back without its record - the next start has nothing to do (PR14-1)
+            const fs::path doneOver = root / "recorded-finished-then-failed";
+            fs::create_directory(doneOver);
+            for (const char *n : {"save1.txt", "save2.txt", "save3.txt"})
+                write(doneOver / n, std::string("old ") + n);
+            check(installStopped(argv[0], doneOver, 4) == 7, "The interrupted import didn't stop where it was asked to");
+            write(doneOver / kDone, content(doneOver / kPending));
+            write(doneOver / "save2.txt", "played since");
+            rejects([&] { install(interruptedPlan(), doneOver.u8string(), [](size_t n) { if (n == 2) throw std::runtime_error("stop"); }); });
+            check(content(doneOver / "save2.txt") == "played since" && !fs::exists(doneOver / kPending) &&
+                      !fs::exists(doneOver / kDone) && only(doneOver, ".vita-import-").empty(),
+                  "A finished import's marker not cleared by a later import taken back");
+            check(resume(doneOver.u8string()).outcome == Resumed::None, "A finished import taken for one cut short");
 #ifndef _WIN32
             // a stage whose files can't be moved out (its folder read-only): the slot keeps the previous save - it's
             // replaced in one step, never removed first

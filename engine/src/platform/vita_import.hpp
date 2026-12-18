@@ -1039,6 +1039,15 @@ inline bool plainName(const std::string &name, const char *prefix = "") {
     return !name.empty() && name != "." && name != ".." && name.compare(0, std::strlen(prefix), prefix) == 0 &&
            name.find_first_of("/\\:") == std::string::npos && pathText(fs::u8path(name).filename()) == name;
 }
+// The stage a finished import's marker names (`record`), removed with it - the game's import keeps it with a marker it
+// couldn't remove; the tool's names none
+inline void removeNamedStage(const fs::path &dest, const Json &record) {
+    std::error_code ec;
+    const std::string named = record["stage"].kind == Json::String ? record["stage"].s() : std::string();
+    if (plainName(named, ".vita-import-") && named != kPending && named != kDone &&
+        fs::is_directory(fs::symlink_status(dest / fs::u8path(named), ec)))
+        fs::remove_all(dest / fs::u8path(named), ec);
+}
 // `placed`: told after each file is put in place (how many so far) - a test's stop there. `leftover`: set when every
 // file is in place but the marker couldn't be removed (the import done; the next start finds them all in place)
 inline std::string install(const Plan &plan, const std::string &destination,
@@ -1080,6 +1089,30 @@ inline std::string install(const Plan &plan, const std::string &destination,
         // (one an earlier import left that its start couldn't finish - the game's or tools/import_vita_save.py's - is kept
         // beside it, renamed: its record of where that import's backup is never lost; never refused either: a phone's
         // player can't delete the hidden file to import again)
+        // An earlier import recorded finished (its marker and a kDone of the same bytes) isn't one to keep: cleared first,
+        // as a start or the tool clears it. Set aside instead, it lost its kDone below, and a rollback of this import put
+        // it back without it: the next start took a slot saved since for an import cut short, Partial at every start
+        // (PR14-1; CRO-U 706dbb9 has the same)
+        if (std::error_code e; fs::is_regular_file(fs::symlink_status(pending, e)) && !e &&
+                               fs::is_regular_file(fs::symlink_status(dest / kDone, e)) && !e) {
+            std::string text, was;
+            try {
+                const Bytes a = read(pending), b = read(dest / kDone);
+                text.assign(a.begin(), a.end()), was.assign(b.begin(), b.end());
+            } catch (const std::exception &) {
+                was = text + "x"; // (one that can't be read: not known finished - set aside below, as an unfinished one)
+            }
+            if (was == text) {
+                fs::remove(pending, e);
+                if (e)
+                    throw Error("An earlier import's marker can't be removed: " + e.message());
+                fs::remove(dest / kDone, e);
+                try {
+                    removeNamedStage(dest, JsonParser(text).parse());
+                } catch (const std::exception &) { // (a record that can't be read: its stage, if any, left)
+                }
+            }
+        }
         if (std::error_code had; fs::symlink_status(pending, had).type() != fs::file_type::not_found)
         { // (one that can't be looked at: there)
             const fs::path to = dest / (".vita-import-pending-" + unique() + ".json");
@@ -1225,10 +1258,7 @@ inline Resumed resume(const std::string &destination) {
                                 ec.message(),
                             n};
                 fs::remove(done, ec); // (one left: not a later marker's - its bytes are this one's)
-                const std::string named = record["stage"].kind == Json::String ? record["stage"].s() : std::string();
-                if (plainName(named, ".vita-import-") && named != kPending && named != kDone &&
-                    fs::is_directory(fs::symlink_status(dest / fs::u8path(named), ec)))
-                    fs::remove_all(dest / fs::u8path(named), ec);
+                removeNamedStage(dest, record);
                 return {Resumed::Finished, "every file was put in place before; its marker removed now", n};
             }
         }

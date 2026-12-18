@@ -865,6 +865,21 @@ int newSessionSelfTest() {
         SDL_FlushEvent(SDL_EVENT_QUIT);
         std::printf("quit game: asked, Yes quits: %s\n", quit ? "ok" : "WRONG");
         if (!quit) { ++problems; std::puts("new session FAILED: Quit Game"); }
+        // Esc's quit question (CR1-U #17 / CRO-U #31): No in focus - Return answers No and nothing quits; Up then Return quits
+        SDL_FlushEvent(SDL_EVENT_QUIT);
+        v.quitAskAt = v.uiClock, v.askWas = 50, v.askFocus = 1;
+        bool esc = v.gameKey(SDLK_RETURN) && v.quitAskAt < 0;
+        SDL_PumpEvents();
+        esc = esc && SDL_PeepEvents(nullptr, 0, SDL_PEEKEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) == 0;
+        v.quitAskAt = v.uiClock, v.askWas = 50, v.askFocus = 1;
+        esc = esc && v.gameKey(SDLK_UP) && v.askFocus == 0 && v.quitAskAt >= 0 && v.gameKey(SDLK_RETURN) && v.quitAskAt < 0;
+        SDL_PumpEvents();
+        esc = esc && SDL_PeepEvents(nullptr, 0, SDL_PEEKEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) == 1;
+        SDL_FlushEvent(SDL_EVENT_QUIT);
+        v.quitAskAt = v.uiClock, v.askWas = 50, v.askFocus = 1;
+        esc = esc && v.gameKey(SDLK_N) && v.quitAskAt < 0 && v.askShown() == 0;
+        std::printf("esc: asked, No in focus, Yes quits: %s\n", esc ? "ok" : "WRONG");
+        if (!esc) { ++problems; std::puts("new session FAILED: Esc's quit question"); }
     }
 #endif
     if (!leaderByDefault(true,true,false,false) || leaderByDefault(true,false,false,false) || leaderByDefault(false,true,false,false)) {
@@ -1771,6 +1786,7 @@ int main(int argc, char** argv) {
             if (row[0] == 'c') v.settingsPage = 1, ++row; // ("c<row>": the Cheats page's)
             v.settingsCursor = std::atoi(row);
         }
+        if (SDL_getenv("CR2_CAPTURE_QUIT")) v.openQuitAsk(); // (tests: Esc's quit question, over the field or the title)
         for (float t = 0; t < runSeconds; t += 1.0f / 60.0f) v.advance(1.0f / 60.0f, 0, 0, false), catchGlass(); // (--run: on after the walk)
         runSeconds = 0;
         SDL_Log("play: after %.2f s (+ %.2f s walking) %s, %d battles skipped", startTime, walkSeconds,
@@ -1907,6 +1923,7 @@ int main(int argc, char** argv) {
             if (row[0] == 'c') v.settingsPage = 1, ++row; // ("c<row>": the Cheats page's)
             v.settingsCursor = std::atoi(row);
         }
+        if (SDL_getenv("CR2_CAPTURE_QUIT")) v.openQuitAsk(); // (tests: Esc's quit question, over the field or the title)
         for (int k = 0; k < int(runSeconds * 60.0f + 0.5f); ++k) {
             v.time += 1.0f / 60.0f;
             v.advance(1.0f / 60.0f, walkX, walkY, true); // (the field on in --walk's direction)
@@ -2078,14 +2095,22 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_EVENT_QUIT) running = false;
                 else if (e.type == SDL_EVENT_KEY_DOWN) {
                     // (Android's Back: the menus' back, as Backspace)
-                    const SDL_Keycode k = e.key.key == SDLK_AC_BACK ? SDLK_BACKSPACE : e.key.key;
+                    SDL_Keycode k = e.key.key == SDLK_AC_BACK ? SDLK_BACKSPACE : e.key.key;
                     // F11 / Alt+Enter: windowed <-> fullscreen (Options' Display, saved; a held key's repeats ignored - and
                     // eaten: not a plain Return to a menu's Yes)
                     if (k == SDLK_F11 || ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && (e.key.mod & SDL_KMOD_ALT))) {
                         if (!e.key.repeat) v.toggleFullscreen();
                         continue;
                     }
-                    if (k == SDLK_ESCAPE) running = false;
+                    // Esc: the model viewer's quit; in the game "Quit the game?" over the field and the title (CR1-U #17,
+                    // CRO-U #31 - it quit at once, from any screen), elsewhere the menus' back (Backspace)
+                    if (k == SDLK_ESCAPE) {
+                        if (!v.fieldMode && !v.battleMode && !v.eventMode && !v.titleMenu.stage && !v.credits.stage) running = false;
+                        else if (v.quitAskAt < 0 && v.quitAskAllowed()) {
+                            if (!e.key.repeat) v.openQuitAsk();
+                            continue;
+                        } else k = SDLK_BACKSPACE;
+                    }
                     if (k == SDLK_SPACE) v.paused = !v.paused;
                     // F1: the next resolution; F2: the upscaler's next mode (off, FSR 3.1 native
                     // AA .. ultra performance)
@@ -2336,6 +2361,7 @@ int main(int argc, char** argv) {
                     else if (dx != 0 || dy != 0) sx = dx, sy = dy, run = true;
                 }
                 if (sx == 0 && sy == 0) v.walkStick(sx, sy, run); // (the mouse's, a finger's drag)
+                if (v.quitAskAt >= 0) sx = sy = 0; // (Esc's question up: the leader stays)
                 v.advance(dt, sx, sy, run);
             }
             if (v.fig.animLoaded && v.time > v.fig.anim.duration()) v.time = std::fmod(v.time, std::max(v.fig.anim.duration(), 0.05f));

@@ -226,7 +226,7 @@ original's code references: [docs/CONTROLS.md](docs/CONTROLS.md).
 | 1 / 2 | the party's two slots (organizing the party in town) |
 | Space | pause |
 | F1 / F2 | cycle output resolution / upscaler mode |
-| Esc | quit |
+| Esc | back in a menu; on the field or the title, asks "Quit the game?" (No in focus) |
 
 ## Gameplay options
 

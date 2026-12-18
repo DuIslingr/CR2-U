@@ -1675,8 +1675,10 @@ void Viewer::advance(float dt, float sx, float sy, bool run) {
         fieldInput();
     } else if (fieldMode) {
         // (Field Speed: the field faster while the player walks it - no script, change, lock or encounter running)
+        // The figures' shared clock (`time`, the leader's walk and run cycles: the main loop moves it by the frame's own
+        // dt) goes as fast too - else the leader covers 2 .. 5 times the ground per stride and slides (issue #12)
         if (!fieldScriptRunning() && !eventMode && keyLock.stage == 0 && changeStage == 0 && !encount.coupling && !optionsOpen && !settingsOpen)
-            dt *= float(settings.fieldSpeed);
+            time += dt * float(settings.fieldSpeed - 1), dt *= float(settings.fieldSpeed);
         fieldUpdate(script && script->events().skipHeld() ? dt * 5 : dt);
         updateFieldCamera(dt);
         updateChange(dt);

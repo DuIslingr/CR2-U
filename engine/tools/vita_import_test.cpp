@@ -380,6 +380,15 @@ int main(int argc, char **argv) {
             check(content(overFailed / "save1.txt") == "old" && !fs::exists(overFailed / "save2.txt") &&
                       content(overFailed / kPending) == tools && leftAside == 0 && leftStage == 0,
                   "A failed import over an earlier marker didn't put that marker back");
+            // one stopped just before its own marker is in place, over an earlier import its start couldn't finish: the
+            // earlier marker is still the profile's - the next start finishes that import - and kept beside it too
+            const fs::path gap = stopped("interrupted-before-marker");
+            const std::string earlierGap = content(gap / kPending);
+            check(installStopped(argv[0], gap, 0) == 7, "The interrupted import didn't stop where it was asked to");
+            check(fs::exists(gap / kPending) && content(gap / kPending) == earlierGap,
+                  "An import stopped before its marker was in place left the profile with no marker");
+            check(resume(gap.u8string()).outcome == Resumed::Finished && content(gap / "save2.txt") == "new 2",
+                  "The earlier import not finished after a later one stopped before its marker");
             // one over an earlier import recorded finished (its marker and kDone alike), a slot saved since, taken back whole:
             // the earlier one cleared, not put back without its record - the next start has nothing to do (PR14-1)
             const fs::path doneOver = root / "recorded-finished-then-failed";

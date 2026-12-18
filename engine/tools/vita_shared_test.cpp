@@ -37,6 +37,14 @@ int main() {
         if (!ok) ++problems, std::printf("vita shared FAILED: %s\n", what);
     };
     std::error_code ec;
+    // (only the synthetic copies here: CR2_DATA - ctest's, for the tests with game data - would be every "copy found"
+    // the checks ask about: defaultArchive takes it first)
+    SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), "CR2_DATA");
+#ifdef _WIN32
+    _putenv_s("CR2_DATA", ""); // (std::getenv's: the C runtime's own copy)
+#else
+    unsetenv("CR2_DATA");
+#endif
     // (a folder of this run's own, made new: SDL_GetTicksNS() alone counts from SDL's start - nearly the same number every
     // run -, so two runs at once, or one after a run cut short, shared it)
     const fs::path root = [&] {

@@ -352,6 +352,34 @@ int main(int argc, char **argv) {
             }
             check(resume(held.u8string()).outcome == Resumed::Finished && content(held / "save2.txt") == "new 2",
                   "An import not recovered once the lock was let go");
+            // a new import over a marker its start couldn't finish: that marker kept beside it (its backup's record), the
+            // import done
+            const fs::path over = stopped("interrupted-then-imported");
+            const std::string earlier = content(over / kPending);
+            for (const fs::directory_entry &e : fs::directory_iterator(over)) // (its stage gone: nothing to finish from)
+                if (e.is_directory() && e.path().filename().u8string().rfind(".vita-import-", 0) == 0) fs::remove_all(e.path());
+            install(interruptedPlan(), over.u8string());
+            bool keptEarlier = false;
+            for (const fs::directory_entry &e : fs::directory_iterator(over))
+                keptEarlier = keptEarlier || (e.path().filename().u8string().rfind(".vita-import-pending-", 0) == 0 && content(e.path()) == earlier);
+            check(keptEarlier && content(over / "save2.txt") == "new 2" && !fs::exists(over / kPending),
+                  "A new import lost the record of an earlier unfinished one, or didn't finish");
+            // one over an earlier marker that fails after its own is in place: taken back whole, that marker back in its place
+            const fs::path overFailed = root / "failed-over-marker";
+            fs::create_directory(overFailed);
+            write(overFailed / "save1.txt", "old");
+            const std::string tools = "{\"backup\": null, \"outputs\": [\"save1.txt\"]}\n";
+            write(overFailed / kPending, tools);
+            rejects([&] { install(interruptedPlan(), overFailed.u8string(), [](size_t n) { if (n == 2) throw std::runtime_error("stop"); }); });
+            size_t leftAside = 0, leftStage = 0;
+            for (const fs::directory_entry &e : fs::directory_iterator(overFailed)) {
+                const std::string n = e.path().filename().u8string();
+                leftAside += n.rfind(".vita-import-pending-", 0) == 0;
+                leftStage += e.is_directory() && n.rfind(".vita-import-", 0) == 0;
+            }
+            check(content(overFailed / "save1.txt") == "old" && !fs::exists(overFailed / "save2.txt") &&
+                      content(overFailed / kPending) == tools && leftAside == 0 && leftStage == 0,
+                  "A failed import over an earlier marker didn't put that marker back");
 #ifndef _WIN32
             // a stage whose files can't be moved out (its folder read-only): the slot keeps the previous save - it's
             // replaced in one step, never removed first

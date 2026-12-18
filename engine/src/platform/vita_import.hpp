@@ -1058,6 +1058,7 @@ inline std::string install(const Plan &plan, const std::string &destination,
     std::set<std::string> existing;
     std::vector<std::string> written;
     bool marked = false;
+    fs::path aside; // (an earlier import's marker, set aside below: put back if this one is taken back whole)
     try {
         for (const auto &[name, data] : plan.files) {
             if (!plainName(name) || name == kPending || name == kLock || name == kDone)
@@ -1076,6 +1077,15 @@ inline std::string install(const Plan &plan, const std::string &destination,
         const std::string record = pendingRecord(pathText(stage.filename()),
                                                  existing.empty() ? std::string() : pathText(backup.filename()), plan.files);
         write(stage / kPending, record);
+        // (one an earlier import left that its start couldn't finish - the game's or tools/import_vita_save.py's - is kept
+        // beside it, renamed: its record of where that import's backup is never lost; never refused either: a phone's
+        // player can't delete the hidden file to import again)
+        if (std::error_code had; fs::symlink_status(pending, had).type() != fs::file_type::not_found)
+        { // (one that can't be looked at: there)
+            const fs::path to = dest / (".vita-import-pending-" + unique() + ".json");
+            fs::rename(pending, to); // (throws: nothing placed yet, undone - the earlier marker where it was)
+            aside = to;
+        }
         fs::rename(stage / kPending, pending);
         marked = true;
         std::error_code stale; // (an earlier import's finished record, its marker replaced: never this one's - another stage)
@@ -1130,6 +1140,10 @@ inline std::string install(const Plan &plan, const std::string &destination,
             if (marked)
                 fs::remove(pending, ignored);
             fs::remove_all(stage, ignored);
+            // (the earlier import's marker set aside back in its place: the profile as it was before this one - never
+            // over a marker still there; CR1-U's)
+            if (!aside.empty() && fs::symlink_status(pending, ignored).type() == fs::file_type::not_found)
+                fs::rename(aside, pending, ignored);
         }
         if (!restored)
             throw Error("Import failed. Restore your previous saves from " + pathText(backup));

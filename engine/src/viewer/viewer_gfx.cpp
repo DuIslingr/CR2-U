@@ -359,6 +359,11 @@ void Viewer::applyFieldCheats() {
 }
 // The port's own text (platform/ui_text.hpp) in Settings::uiLang's language - "auto": the game's (the options' Language,
 // optionLanguage) -, CR_UI_LANG over it (tests, captures); its font the message windows' (a translation it can't draw: English)
+void Viewer::syncTextLanguage() {
+    for (cr2::EventRuntime* ev : {event.get(), script ? &script->events() : nullptr, battleScript ? &battleScript->events() : nullptr,
+                                  titleEvents.get(), manualEvents.get()})
+        if (ev) ev->language = optionLanguage;
+}
 void Viewer::applyUiLanguage() {
     uiLangFor = languageChoice();
     std::string want = settings.uiLang != "auto" ? settings.uiLang

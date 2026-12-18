@@ -249,7 +249,7 @@ bool Viewer::startVista(const std::string& function, const std::string& map) {
     vistaMap.absolute = true; // (VistaMain::LoadMapData: slot 0)
     vistaMapTime = 0;
     event = std::make_unique<cr2::EventRuntime>(archive, game);
-    event->autoPage = pageSeconds, event->askYesNo = true;
+    event->autoPage = pageSeconds, event->askYesNo = true, event->language = optionLanguage;
     if (!event->start(function)) {
         SDL_Log("event %s: %s", function.c_str(), event->error().c_str());
         return false;

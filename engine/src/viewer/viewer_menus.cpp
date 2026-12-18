@@ -1165,7 +1165,7 @@ bool Viewer::enterMap(const std::string& map, const std::string& at, const std::
     actionMark = ActionMark(), sprint = Sprint(), iai = Iai(), aim = Aim(), hakkei = Hakkei(), mystic = Mystic();
     // the dungeon's script sets the area up (evt000: which gimmicks show, which collide)
     if (!script) script = std::make_unique<cr2::FieldScript>(archive, game), script->onSave = [this](int k) { scriptSave(k); };
-    script->events().autoPage = pageSeconds, script->events().askYesNo = true;
+    script->events().autoPage = pageSeconds, script->events().askYesNo = true, script->events().language = optionLanguage;
     if (!script->enter(map, field.gimmicks(), entry)) SDL_Log("%s's script: %s", map.c_str(), script->error().c_str());
     if (!playMode && script->running() && !script->runToEnd()) // (--field: the area as its set-up leaves it; --play: as it runs)
         SDL_Log("%s's %s: %s", map.c_str(), entry.c_str(), script->error().empty() ? "still running" : script->error().c_str());
@@ -1395,6 +1395,7 @@ bool Viewer::overFast(float fx, float fy) const {
 void Viewer::advance(float dt, float sx, float sy, bool run) {
     if (fanActive() != fanApplied) applyFanText(); // (the fan translation chosen, or left)
     if (languageChoice() != uiLangFor) applyUiLanguage(); // (Menu Language's Auto: the game's language, as it changes)
+    syncTextLanguage();
     uiClock += dt;
     noteAsk(); // (a question's focus: Yes as it opens)
     if (cr2::EventRuntime* ev = activeEvents()) {

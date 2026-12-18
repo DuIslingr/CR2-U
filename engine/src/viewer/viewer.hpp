@@ -210,6 +210,10 @@ struct Viewer {
     // that language set (applyUiLanguage: CR_UI_LANG over it) - again as the game's language changes, for "auto"
     void applyUiLanguage();
     int uiLangFor = -2; // (the languageChoice() it was set for)
+    // the Options' language on every runtime that opens message windows - the vista's, the field's, the battle's, the
+    // title's, the manual's (issue #12: the vista's and the field's stayed English): the original reads it at every
+    // lookup (FUN_000615e0 calls Cr3UtilOptionLanguage), so a change in Options shows in the next message
+    void syncTextLanguage();
     // the cheats outside battle, each frame: the party's MP full between battles (Infinite MP), the Oz at
     // its most (Max Oz)
     void applyFieldCheats();

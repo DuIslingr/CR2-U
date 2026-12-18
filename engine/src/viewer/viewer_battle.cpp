@@ -1058,7 +1058,7 @@ void Viewer::startFight(int mode, uint32_t seed) {
     const int chars[2] = {party[0] - 1, party[1] - 1};
     const int monsters[3] = {battleRules->fighter(2).id, battleRules->fighter(3).id, battleRules->fighter(4).id};
     battleScript = std::make_unique<cr2::BattleScript>(archive, game, *battleRules, battle.coupling, chars, monsters);
-    battleScript->events().autoPage = pageSeconds, battleScript->events().askYesNo = true;
+    battleScript->events().autoPage = pageSeconds, battleScript->events().askYesNo = true, battleScript->events().language = optionLanguage;
     battleScriptClock = 0;
     battleScriptOk = battleScript->begin() && battleScript->runToEnd(100);
     if (!battleScriptOk) SDL_Log("battle script: %s", battleScript->error().c_str());

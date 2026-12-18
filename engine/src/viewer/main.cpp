@@ -802,6 +802,22 @@ int newSessionSelfTest() {
         if (!ok) { ++problems; std::puts("new session FAILED: the Menu Language row"); }
         uitext::setLanguage("en");
     }
+    { // the Options' Language on every runtime that opens message windows (#12: the vista's and the field's stayed English
+      // while the battle's and the manual's followed it)
+        Viewer v;
+        v.script = std::make_unique<cr2::FieldScript>(v.archive, v.game);
+        v.event = std::make_unique<cr2::EventRuntime>(v.archive, v.game);
+        v.titleEvents = std::make_unique<cr2::EventRuntime>(v.archive, v.game);
+        v.manualEvents = std::make_unique<cr2::EventRuntime>(v.archive, v.game);
+        v.optionLanguage = 2; // (French)
+        v.syncTextLanguage();
+        bool ok = v.event->language == 2 && v.script->events().language == 2 && v.titleEvents->language == 2 && v.manualEvents->language == 2;
+        v.optionLanguage = 3; // (changed in Options meanwhile: the next sync)
+        v.syncTextLanguage();
+        ok = ok && v.event->language == 3 && v.script->events().language == 3;
+        std::printf("text language on every runtime: %s\n", ok ? "ok" : "WRONG");
+        if (!ok) { ++problems; std::puts("new session FAILED: a runtime's text not in the Options' Language"); }
+    }
     { // a fan translation (#11): the Options' Language a ninth choice after Korean, there only while one is found; Menu
       // Language's Auto its language, the archive's reads its files while it is chosen
         Viewer v;

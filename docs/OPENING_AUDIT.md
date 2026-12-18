@@ -2520,12 +2520,13 @@ animations being linear (assumed, as before).
 ## Not settled
 
 - **The vista window without a name.** `DeleteNamePlate` (and the close with a name up) turn
-  `vstWin_talk` back and put the window's own texture resource (`+0x38`'s `+0x48`) into the figure's
-  `+0x44 / +0x3c`, which `SetStringData` slot 0 had set to 0; what that draws for the plate was not
-  read. The port poses `vstwin_io` (the plate's joint at x 0) for a nameless line. The reference
-  video's vista scenes (`2dy_mefNhEI` 0 - 140 s and 170 - 222 s, the plate read every 1.5 - 2 s)
-  have a name on every line - Darwin, Conor, Li Hua, Araki, Marie -: no nameless line there to
-  compare. The scripts' vista lines (`Msg_Open(1)` then `Msg(n)` in every script's functions, the
+  `vstWin_talk` back and set the current animator's time (`+0x44`'s `+0x3c`, `PartsBase::ChangeAnime`) to
+  `vstWin_io`'s end (`+0x38`'s `+0x48`) - an animation time, not a texture (MOBILE_FIXES.md, issue #13); the
+  poses are static, so what the plate shows then rests on them. The port poses `vstwin_io` (the plate's joint
+  at x 0) for a nameless line. The reference video's scenes once read as vistas (`2dy_mefNhEI` 0 - 140 s and
+  170 - 222 s, a name on every line - Darwin, Conor, Li Hua, Araki, Marie) are the field's cut-in talks (`msgWin`
+  with the portraits; frames grabbed 2026-12-18), and a scan of the whole video every 4 s found no frame with an
+  opaque black band under a lit scene: no vista footage there to compare. The scripts' vista lines (`Msg_Open(1)` then `Msg(n)` in every script's functions, the
   file by `Msg_Load`; 299 found) have 60 without a `\d` speaker tag, and all are blank - 52 `\m`, a
   full-width space, `\*`, 8 the space and `\*` - pauses with an empty window; the nameless lines
   with text ("Apart from the Sopia Core's response...", the awakenings' notes) go to the tutorial

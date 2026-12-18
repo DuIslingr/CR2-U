@@ -434,7 +434,7 @@ void Viewer::loadWindow(WindowLayout& w, const char* figure) {
 
 void Viewer::loadMessageWindow(const std::string& fontPath, std::vector<uint8_t> fontBytes, const std::string& fontName) {
     loadWindow(vistaWindow, "vstwin");
-    vistaWindow.stretch = vistaWindow.nameTag = true;
+    vistaWindow.stretch = vistaWindow.nameTag = vistaWindow.bleed = true;
     vistaWindow.slots = {"01", "11", "12", "21", "22"};
     // the cut-ins' message window (ConversationWindowMenu: msgWin, msgWin_in / msgWin_out; its
     // slots 01 the name, 02..04 a page's three lines - EvtCutinWindow::GetLinePerPage - and
@@ -586,7 +586,8 @@ void Viewer::drawWindow(WindowLayout& wl, bool showsMessage, int w, int h) {
     const Mat4 view = cr2::mat4Multiply(proj, camera);
     cr2::SceneLighting l;
     dev->setLighting(l);
-    if (!wl.fig.meshes.empty()) drawFigure(wl.fig, view.data());
+    if (wl.bleed && !wl.fig.meshes.empty()) drawBleeding(wl.fig, camera, w, h);
+    else if (!wl.fig.meshes.empty()) drawFigure(wl.fig, view.data());
     if (!showsMessage) return;
     // the page's text: made again when it changes (or the screen's scale does)
     const float k = std::min(float(w) / 0.96f, float(h) / 0.64f);
@@ -669,6 +670,75 @@ void Viewer::drawWindow(WindowLayout& wl, bool showsMessage, int w, int h) {
         pose(cursor, time);
         drawFigure(cursor, view.data());
     }
+}
+
+// The vista's window is a black band along the screen's bottom whose mesh runs past it (vstWin: x +-0.528 - 0.048
+// beyond each side of the 3:2 screen, stretched across a wider one - and y -0.4 .. -0.192, 0.08 below): the original
+// drew it over the whole display, so it reached the display's edges. The port's UI is drawn inside the display's
+// safe area (safeInsets: a camera hole, Android's gesture areas - each inset on both sides), and that viewport cut the
+// band off: on such a phone the vista's band was a black box floating over the scene, short of the bottom and the
+// sides, from the window's Open on (GitHub issue #13). So the window's meshes are drawn over the frame, each where it
+// is on the UI's screen (the safe area is centred in the frame); a mesh reaching past an edge of the UI's screen is
+// stretched to the frame's edge where its own overhang falls short of it - its other edges kept. The text, the cursor and the taps stay on the UI's screen. (Not the cut-ins' msgWin: its
+// overhang is art - the end of a name plate at the left, a strip below of alpha 0 - not more of the band; it stays a
+// framed panel inside the safe area.) w x h: the UI's screen
+void Viewer::drawBleeding(ViewFigure& fig, const Mat4& camera, int w, int h) {
+    const float k = std::min(float(w) / 0.96f, float(h) / 0.64f); // (uiProjection's pixels a unit)
+    if (frameW <= w && frameH <= h) { // (no inset: as any other)
+        const Mat4 view = cr2::mat4Multiply(uiProjection(w, h), camera);
+        drawFigure(fig, view.data());
+        return;
+    }
+    const float hx = 0.5f * float(w) / k, hy = 0.5f * float(h) / k;           // the UI's screen's edges, in UI units
+    const float fx = 0.5f * float(frameW) / k, fy = 0.5f * float(frameH) / k; // the frame's
+    const float eps = 1e-4f;
+    std::vector<bool> keep(fig.meshes.size());
+    std::vector<std::array<float, 4>> box(fig.meshes.size(), {1e9f, -1e9f, 1e9f, -1e9f}); // (x0, x1, y0, y1 as posed: pose() skins on the CPU)
+    for (size_t i = 0; i < fig.meshes.size(); ++i) {
+        const ViewMesh& vm = fig.meshes[i];
+        keep[i] = vm.hidden;
+        std::array<float, 4>& b = box[i];
+        for (size_t o = 0; o + 12 <= vm.vertices.size(); o += cr2::kVertexStride) {
+            float p[3];
+            std::memcpy(p, &vm.vertices[o], 12);
+            b[0] = std::min(b[0], p[0]), b[1] = std::max(b[1], p[0]), b[2] = std::min(b[2], p[1]), b[3] = std::max(b[3], p[1]);
+        }
+    }
+    // a span lo .. hi on an axis whose screen edges are -e .. e: an end past the screen's edge to the frame's (-f .. f),
+    // if it falls short of it - x' = a x + b
+    auto span = [&](float lo, float hi, float e, float f, float& a, float& b) {
+        a = 1, b = 0;
+        if (!(hi > lo)) return;
+        const float lo2 = lo <= -e + eps ? std::min(lo, -f) : lo, hi2 = hi >= e - eps ? std::max(hi, f) : hi;
+        a = (hi2 - lo2) / (hi - lo), b = lo2 - a * lo;
+    };
+    Mat4 proj = cr2::mat4Identity(); // (UI units to the frame's clip space: the UI's screen's scale)
+    proj[0] = k / (float(frameW) * 0.5f);
+    proj[5] = k / (float(frameH) * 0.5f);
+    proj[10] = -1.0f / 2.56f;
+    std::vector<size_t> order; // (drawFigure's order, a mesh at a time)
+    for (size_t i = 0; i < fig.meshes.size(); ++i) order.push_back(i);
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        uint32_t ba = 0, bb = 0;
+        fig.meshes[a].material.state(0x7c, 0, ba);
+        fig.meshes[b].material.state(0x7c, 0, bb);
+        return ba < bb;
+    });
+    dev->setViewport(float(frameX), float(frameY), float(frameW), float(frameH));
+    for (size_t i : order) {
+        const std::array<float, 4>& b = box[i];
+        // (none off the UI's screen altogether - the vista's name line parked left of it for a nameless line: off the
+        // display too in the original's layout)
+        if (keep[i] || b[0] > b[1] || b[1] <= -hx || b[0] >= hx || b[3] <= -hy || b[2] >= hy) continue;
+        Mat4 stretch = cr2::mat4Identity();
+        span(b[0], b[1], hx, fx, stretch[0], stretch[12]);
+        span(b[2], b[3], hy, fy, stretch[5], stretch[13]);
+        for (size_t j = 0; j < fig.meshes.size(); ++j) fig.meshes[j].hidden = j != i;
+        const Mat4 view = cr2::mat4Multiply(proj, cr2::mat4Multiply(stretch, camera));
+        drawFigure(fig, view.data());
+    }
+    for (size_t i = 0; i < fig.meshes.size(); ++i) fig.meshes[i].hidden = keep[i];
+    dev->setViewport(float(screenX), float(screenY), float(screenW), float(screenH));
 }
 
 void Viewer::loadCutIns() {

@@ -1306,6 +1306,7 @@ struct Viewer {
         bool centredSlots = false;      // (no name tag: a centred page's lines in the slots after linesPerPage)
         float frame = 0;                // (where its animation was posed: its joints' places)
         bool outBackwards = false;      // (no out animator: the in one played back)
+        bool bleed = false;             // (a band along the screen's bottom: to the display's edges - drawBleeding)
     };
     WindowLayout vistaWindow, narrationWindow, conversationWindow;
     // the tutorials' windows (HelpWindowMenu - SetHelpWindowParameter 0, interface 0x1a: annoWin,
@@ -1340,6 +1341,7 @@ struct Viewer {
     bool windowJoint(const WindowLayout& wl, const std::string& name, float& x, float& y);
     std::string slotJoint(const WindowLayout& wl, size_t slot);
     void drawWindow(WindowLayout& wl, bool showsMessage, int w, int h);
+    void drawBleeding(ViewFigure& fig, const Mat4& camera, int w, int h);
 
     // The cut-ins' portraits (CutInWindowMenu): `cutIn`, its first material's colour map the face
     // (SetTexture), its DiffuseColor the brightness (ChangeDiffuseColor), posed by the layout's io

@@ -19,6 +19,11 @@
 #include <iterator>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <cstdlib>
+#ifdef _WIN32
+#include <process.h>
+#endif
 #ifndef _WIN32
 #include <fcntl.h>
 #include <sys/file.h>
@@ -32,7 +37,24 @@ int main() {
         if (!ok) ++problems, std::printf("vita shared FAILED: %s\n", what);
     };
     std::error_code ec;
-    const fs::path root = fs::temp_directory_path() / ("cr2-vita-shared-" + std::to_string(SDL_GetTicksNS()));
+    // (a folder of this run's own, made new: SDL_GetTicksNS() alone counts from SDL's start - nearly the same number every
+    // run -, so two runs at once, or one after a run cut short, shared it)
+    const fs::path root = [&] {
+        const fs::path base = fs::temp_directory_path(ec);
+#ifndef _WIN32
+        std::string pattern = (base / "cr2-vita-shared-XXXXXX").string();
+        if (mkdtemp(pattern.data())) return fs::path(pattern);
+#else
+        const unsigned long pid = (unsigned long)_getpid();
+        for (unsigned k = 0; k < 1000; ++k) { // (made new, not one already there)
+            const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+            const fs::path p = base / ("cr2-vita-shared-" + std::to_string(pid) + "-" + std::to_string(tick) + "-" + std::to_string(k));
+            if (fs::create_directory(p, ec)) return p;
+        }
+#endif
+        std::printf("vita shared FAILED: no temp folder of its own\n");
+        std::exit(1);
+    }();
     const std::string game = (root / "game").u8string() + "/", v = game + "vita/", t = v + "PCSG00457/", part = v + "PCSG00457.part/";
     const auto put = [&](const std::string& path) { // (by the path as the filesystem takes it: a UTF-8 temp folder on Windows)
         fs::create_directories(fs::u8path(path).parent_path(), ec);

@@ -1,50 +1,66 @@
-# CR2-U v0.7.5
+# CR2-U v0.8.0
 
-CR2-U can now be installed and started from RecompLauncher, and the desktop builds are portable. Everything in
-v0.7.0's - v0.7.4's notes still applies.
+Fixes for phones (from the first Android reports), a game folder that can be shared with the other Chaos Rings ports,
+a Vita save import that survives being cut short, and a long list of fixes from a full code review. Everything in
+v0.7.0's - v0.7.5's notes still applies.
+
+**Every fix is listed in [docs/FIXES_0.8.0.md](https://github.com/DuIslingr/CR2-U/blob/v0.8.0/docs/FIXES_0.8.0.md)**; below
+is the short version.
+
+## Bugs the original game has too
+
+Checked against the original's code and fixed here, departing from it:
+
+- **Random encounters** were weighted one roll off: an area's first kind of encounter came up a little too often and
+  its last kind, often the rare one, a little too seldom. Each now comes up exactly as often as its weight says.
+- **A damaged continue file** was loaded anyway. Continue now falls back to your save, and the file is kept.
+- **Saves were written over unseen.** A save file that can't be read is now copied aside before anything replaces it.
 
 ## New
 
-- **RecompLauncher:** CR2-U is on [RecompLauncher](https://recomplauncher.com/game/cr2-u). Started from it, the port
-  keeps your copy of the game, saves, settings and log in the launcher's folder for the game, and the launcher's Easy
-  Setup prepares your copy with no window open. Each desktop download carries the `recomplauncher.json` it reads.
-- **Portable:** saves, `settings.ini` and the log now go in `user/` beside the program, so the Windows `.zip` and the
-  Linux `.tar.gz` keep everything in their own folder. Where that folder can't be written (the AppImage, a system-wide
-  install, an `.app` in `/Applications`) they go in the per-user folder as before. Phones keep their app folders.
-  - **Updating:** the first portable start copies (never moves) the saves and settings of an earlier install from the
-    per-user folder, so nothing is lost.
-  - `--portable`, `--per-user` and `--user-dir <folder>` choose the place yourself.
-- **Command line:** `cr2view --help` lists the player's flags.
-  - `--windowed`, `--fullscreen`, `--borderless`, `--width` and `--height` set the window.
-  - The main settings have flags of their own (`--renderer`, `--fps`, `--resolution`, `--upscaler`, ...), and
-    `--set <key>=<value>` sets any `settings.ini` setting. They hold for that run, and are saved only if you change
-    them in Options.
-  - For launchers, `--prepare --game=<copy>` runs the first start's setup without a window. Its exit codes are 0 (set
-    up), 1 (setup failed), 2 (bad arguments) and 3 (cancelled).
-- **Quit Game** (desktop): the last row of *Display & Graphics*. It asks first, in the game's own Yes / No window.
-- **F11 / Alt+Enter** switch windowed and fullscreen for this session only. The next start opens as *Display* says.
-- **SDL 3.5.0** on every platform (Windows already had it): the Flydigi Vader 4 Pro is now found as a controller on
-  Linux, macOS and Android too (CRO-U #4).
+- **Android launcher icon:** the app shows the port's own icon (an adaptive icon, plus images for older Android
+  versions) instead of Android's default robot (#11).
+- **Esc asks first** (desktop): on the field and the title, Esc asks "Quit the game?" with No in focus. Before, it
+  quit at once from any screen, even a menu. Everywhere else Esc is now the menus' Back.
+- **One game folder for all the Chaos Rings ports:** CR2-U can share a game folder with CRO-U, CR1-U and CR3-U.
+  - The shared Vita folder (`vita/PCSG00457/`) is kept for the other ports, and every port takes the same lock
+    on it.
+  - CR2-U's own files there carry `.cr2` in their names, and it only clears up its own.
+  - It unpacks only CR2's Android bundles, into `android/.cr2.apks/`.
+- **Vita save import:** an import cut short (the app closed, a crash) is finished or undone at the next start,
+  and two windows can't import into the same profile at once.
 
 ## Fixed
 
-- **Window at start** (desktop): no plain window shows before the fullscreen one. The window opens straight in the
-  display mode you chose (CRO-U #13).
-- **Window title:** a game run's window is "Chaos Rings II", not the viewer's title with its frame rate (seen in the
-  Steam Deck's Desktop Mode).
-- **Texture Filtering's Sharp:**
-  - On Vulkan, the title's art and the menus went blocky. Sharp now applies only to the world's textures, and the
-    menus, title and HUD stay smooth.
-  - On OpenGL, Sharp did nothing at all; it now works.
+- **Language:** story scenes and field messages now follow the Options' Language. Before, they stayed in English
+  while battles and the tutorial used the chosen language (#12). A few menu labels are part of the game's own
+  images and stay English in every language, as in the original release.
+- **Field Speed:** above 1x the walk animation didn't speed up with the walking, so characters slid (#12).
+- **Phones with a camera cutout or gesture bar:**
+  - The cutscene window's black band floated above the bottom edge and stopped short of the sides. It now reaches
+    the screen's edges (#13).
+  - The menus' darkening now covers the whole screen too.
+  - The text and buttons stay inside the safe area.
+- **Battles:**
+  - A pair's Defend now guards both characters; before, only the first had its damage halved.
+  - Revival sopia and items can't be picked in a pair turn. Both characters are standing, and picking one spent
+    the item or MP for nothing.
+- **Saves:**
+  - A save that exists but can't be read is no longer taken for no save and written over. It is kept, and copied
+    aside before anything replaces it.
+  - A continue file that doesn't load no longer stops the title's Continue or the game over's try again: they fall
+    back to your save.
 - **Setup:**
-  - Clearing a cut-short setup's leftovers could follow a link and delete files outside the game folder. A link is now
-    removed itself, never followed.
-  - A broken or too-short `.zip` given to the setup crashed it. It now says the file isn't the game.
-
-### Thanks to Xarishark
-
-[Xarishark](https://github.com/Xarishark) (Zacharias Xenakis) wrote CR2-U's RecompLauncher support (DuIslingr/CR2-U#6):
-the launcher's data folder, `--game`, `--prepare` and `recomplauncher.json`.
+  - Files dropped into the game folder are installed under the setup's lock, so a launcher's setup running at the
+    same time can't collide with them.
+  - A setup cut short is recovered at the next start.
+- **Field:** the character controller no longer slips through a wall after a ceiling hit; the camera quake and
+  scripted scrolls behave as in the original.
+- **Cutscenes:** a message set just as the last one ended is no longer dismissed with its voice cut.
+- **Vulkan:** a frame the driver refuses no longer leaves FSR 3.1 or the next frame waiting forever. The stretched
+  picture shown when an upscaler can't run stays steady.
+- **Code review:** many smaller fixes from a full CodeRabbit review of the code, mostly bounds checks on game files
+  and failure paths. All of them are in docs/FIXES_0.8.0.md.
 
 ## Downloads
 
@@ -78,7 +94,7 @@ The README's "What you need" section lists which releases of the game work and w
 
 ## Good to know
 
-- **Android, updating:** v0.7.5 installs over v0.7.4, v0.7.3, v0.7.2, v0.7.1, v0.7.0 and v0.5.0, keeping your game files and saves.
+- **Android, updating:** v0.8.0 installs over v0.7.5, v0.7.4, v0.7.3, v0.7.2, v0.7.1, v0.7.0 and v0.5.0, keeping your game files and saves.
 - **No game data is included.** You need your own copy; the port reads it at run time.
 - **Tested on:** Linux (played), Windows (under Wine). The macOS, Android and iOS builds are made
   by CI. Reports are welcome.

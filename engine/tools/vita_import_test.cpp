@@ -107,6 +107,15 @@ int installStopped(const char *self, const fs::path &dest, int stopAfter) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
 }
+// an import's entries left in a profile (stages, markers, a marker's second name, kDone) - the lock aside (CRO-U a82d667)
+int importLeft(const fs::path &d) {
+    int n = 0;
+    for (const auto &f : fs::directory_iterator(d)) {
+        const std::string name = f.path().filename().u8string();
+        n += name.rfind(".vita-import", 0) == 0 && name != kLock;
+    }
+    return n;
+}
 fs::path only(const fs::path &d, const std::string &prefix) {
     fs::path found;
     for (const auto &f : fs::directory_iterator(d))
@@ -352,6 +361,61 @@ int main(int argc, char **argv) {
             }
             check(resume(held.u8string()).outcome == Resumed::Finished && content(held / "save2.txt") == "new 2",
                   "An import not recovered once the lock was let go");
+            // a new import over a marker its start couldn't finish: that marker kept beside it (its backup's record), the
+            // import done
+            const fs::path over = stopped("interrupted-then-imported");
+            const std::string earlier = content(over / kPending);
+            for (const fs::directory_entry &e : fs::directory_iterator(over)) // (its stage gone: nothing to finish from)
+                if (e.is_directory() && e.path().filename().u8string().rfind(".vita-import-", 0) == 0) fs::remove_all(e.path());
+            install(interruptedPlan(), over.u8string());
+            bool keptEarlier = false;
+            for (const fs::directory_entry &e : fs::directory_iterator(over))
+                keptEarlier = keptEarlier || (e.path().filename().u8string().rfind(".vita-import-pending-", 0) == 0 && content(e.path()) == earlier);
+            check(keptEarlier && content(over / "save2.txt") == "new 2" && !fs::exists(over / kPending),
+                  "A new import lost the record of an earlier unfinished one, or didn't finish");
+            // one over an earlier marker that fails after its own is in place: taken back whole, that marker back in its place
+            const fs::path overFailed = root / "failed-over-marker";
+            fs::create_directory(overFailed);
+            write(overFailed / "save1.txt", "old");
+            const std::string tools = "{\"backup\": null, \"outputs\": [\"save1.txt\"]}\n";
+            write(overFailed / kPending, tools);
+            rejects([&] { install(interruptedPlan(), overFailed.u8string(), [](size_t n) { if (n == 2) throw std::runtime_error("stop"); }); });
+            size_t leftAside = 0, leftStage = 0;
+            for (const fs::directory_entry &e : fs::directory_iterator(overFailed)) {
+                const std::string n = e.path().filename().u8string();
+                leftAside += n.rfind(".vita-import-pending-", 0) == 0;
+                leftStage += e.is_directory() && n.rfind(".vita-import-", 0) == 0;
+            }
+            check(content(overFailed / "save1.txt") == "old" && !fs::exists(overFailed / "save2.txt") &&
+                      content(overFailed / kPending) == tools && leftAside == 0 && leftStage == 0,
+                  "A failed import over an earlier marker didn't put that marker back");
+            // one stopped just before its own marker is in place, over an earlier import its start couldn't finish: the
+            // earlier marker is still the profile's - the next start finishes that import - and kept beside it too
+            const fs::path gap = stopped("interrupted-before-marker");
+            const std::string earlierGap = content(gap / kPending);
+            // (taken back there, in this run: the earlier marker as it was, its second name gone - only it and its stage left)
+            rejects([&] { install(interruptedPlan(), gap.u8string(), [](size_t n) { if (n == 0) throw std::runtime_error("stop"); }); });
+            check(content(gap / kPending) == earlierGap && importLeft(gap) == 2,
+                  "An import taken back before its marker was in place left the earlier marker's second name, or changed it");
+            check(installStopped(argv[0], gap, 0) == 7, "The interrupted import didn't stop where it was asked to");
+            check(fs::exists(gap / kPending) && content(gap / kPending) == earlierGap,
+                  "An import stopped before its marker was in place left the profile with no marker");
+            check(resume(gap.u8string()).outcome == Resumed::Finished && content(gap / "save2.txt") == "new 2",
+                  "The earlier import not finished after a later one stopped before its marker");
+            // one over an earlier import recorded finished (its marker and kDone alike), a slot saved since, taken back whole:
+            // the earlier one cleared, not put back without its record - the next start has nothing to do (PR14-1)
+            const fs::path doneOver = root / "recorded-finished-then-failed";
+            fs::create_directory(doneOver);
+            for (const char *n : {"save1.txt", "save2.txt", "save3.txt"})
+                write(doneOver / n, std::string("old ") + n);
+            check(installStopped(argv[0], doneOver, 4) == 7, "The interrupted import didn't stop where it was asked to");
+            write(doneOver / kDone, content(doneOver / kPending));
+            write(doneOver / "save2.txt", "played since");
+            rejects([&] { install(interruptedPlan(), doneOver.u8string(), [](size_t n) { if (n == 2) throw std::runtime_error("stop"); }); });
+            check(content(doneOver / "save2.txt") == "played since" && !fs::exists(doneOver / kPending) &&
+                      !fs::exists(doneOver / kDone) && importLeft(doneOver) == 0,
+                  "A finished import's marker not cleared by a later import taken back");
+            check(resume(doneOver.u8string()).outcome == Resumed::None, "A finished import taken for one cut short");
 #ifndef _WIN32
             // a stage whose files can't be moved out (its folder read-only): the slot keeps the previous save - it's
             // replaced in one step, never removed first

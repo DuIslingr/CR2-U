@@ -8,6 +8,7 @@
 
     <application
         android:label="Chaos Rings II"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
         android:appCategory="game"

@@ -210,6 +210,10 @@ struct Viewer {
     // that language set (applyUiLanguage: CR_UI_LANG over it) - again as the game's language changes, for "auto"
     void applyUiLanguage();
     int uiLangFor = -2; // (the languageChoice() it was set for)
+    // the Options' language on every runtime that opens message windows - the vista's, the field's, the battle's, the
+    // title's, the manual's (issue #12: the vista's and the field's stayed English): the original reads it at every
+    // lookup (FUN_000615e0 calls Cr3UtilOptionLanguage), so a change in Options shows in the next message
+    void syncTextLanguage();
     // the cheats outside battle, each frame: the party's MP full between battles (Infinite MP), the Oz at
     // its most (Max Oz)
     void applyFieldCheats();
@@ -584,6 +588,10 @@ struct Viewer {
     int frameX = 0, frameY = 0, frameW = 1, frameH = 1;     // the frame the scene fills: under a camera hole, into the corners
     void draw(int fw, int fh);
     void fullFrameQuad(const cr2::Texture& t, const float* v, const float* rgba);
+    // (the UI's pass - its viewport the safe area: its plain shapes running past it drawn on over the whole frame, drawFigure)
+    bool uiOnScreen = false;
+    // a mesh with a vertex past the viewport's edges over `mvp`
+    static bool pastViewport(const ViewMesh& m, const float* mvp);
     void safeInsets(int fw, int fh, int& ix, int& iy) const;
     void placeScreen(int fw, int fh);
     void drawScene(int w, int h);
@@ -1302,6 +1310,7 @@ struct Viewer {
         bool centredSlots = false;      // (no name tag: a centred page's lines in the slots after linesPerPage)
         float frame = 0;                // (where its animation was posed: its joints' places)
         bool outBackwards = false;      // (no out animator: the in one played back)
+        bool bleed = false;             // (a band along the screen's bottom: to the display's edges - drawBleeding)
     };
     WindowLayout vistaWindow, narrationWindow, conversationWindow;
     // the tutorials' windows (HelpWindowMenu - SetHelpWindowParameter 0, interface 0x1a: annoWin,
@@ -1336,6 +1345,7 @@ struct Viewer {
     bool windowJoint(const WindowLayout& wl, const std::string& name, float& x, float& y);
     std::string slotJoint(const WindowLayout& wl, size_t slot);
     void drawWindow(WindowLayout& wl, bool showsMessage, int w, int h);
+    void drawBleeding(ViewFigure& fig, const Mat4& camera, int w, int h);
 
     // The cut-ins' portraits (CutInWindowMenu): `cutIn`, its first material's colour map the face
     // (SetTexture), its DiffuseColor the brightness (ChangeDiffuseColor), posed by the layout's io

@@ -1039,8 +1039,18 @@ inline bool plainName(const std::string &name, const char *prefix = "") {
     return !name.empty() && name != "." && name != ".." && name.compare(0, std::strlen(prefix), prefix) == 0 &&
            name.find_first_of("/\\:") == std::string::npos && pathText(fs::u8path(name).filename()) == name;
 }
-// `placed`: told after each file is put in place (how many so far) - a test's stop there. `leftover`: set when every
-// file is in place but the marker couldn't be removed (the import done; the next start finds them all in place)
+// The stage a finished import's marker names (`record`), removed with it - the game's import keeps it with a marker it
+// couldn't remove; the tool's names none
+inline void removeNamedStage(const fs::path &dest, const Json &record) {
+    std::error_code ec;
+    const std::string named = record["stage"].kind == Json::String ? record["stage"].s() : std::string();
+    if (plainName(named, ".vita-import-") && named != kPending && named != kDone &&
+        fs::is_directory(fs::symlink_status(dest / fs::u8path(named), ec)))
+        fs::remove_all(dest / fs::u8path(named), ec);
+}
+// `placed`: told after each file is put in place (how many so far) - a test's stop there -, and with 0 just before the
+// marker is put in place. `leftover`: set when every file is in place but the marker couldn't be removed (the import
+// done; the next start finds them all in place)
 inline std::string install(const Plan &plan, const std::string &destination,
                            const std::function<void(size_t)> &placed = {}, std::string *leftover = nullptr) {
     if (plan.files.empty())
@@ -1058,6 +1068,8 @@ inline std::string install(const Plan &plan, const std::string &destination,
     std::set<std::string> existing;
     std::vector<std::string> written;
     bool marked = false;
+    fs::path aside; // (an earlier import's marker, set aside below: put back if this one is taken back whole)
+    bool movedAside = false; // (`aside` renamed from the marker's name, not a second name of it)
     try {
         for (const auto &[name, data] : plan.files) {
             if (!plainName(name) || name == kPending || name == kLock || name == kDone)
@@ -1076,6 +1088,55 @@ inline std::string install(const Plan &plan, const std::string &destination,
         const std::string record = pendingRecord(pathText(stage.filename()),
                                                  existing.empty() ? std::string() : pathText(backup.filename()), plan.files);
         write(stage / kPending, record);
+        // (one an earlier import left that its start couldn't finish - the game's or tools/import_vita_save.py's - is kept
+        // beside it, renamed: its record of where that import's backup is never lost; never refused either: a phone's
+        // player can't delete the hidden file to import again)
+        // An earlier import recorded finished (its marker and a kDone of the same bytes) isn't one to keep: cleared first,
+        // as a start or the tool clears it. Set aside instead, it lost its kDone below, and a rollback of this import put
+        // it back without it: the next start took a slot saved since for an import cut short, Partial at every start
+        // (PR14-1; CRO-U 706dbb9 has the same)
+        if (std::error_code e; fs::is_regular_file(fs::symlink_status(pending, e)) && !e &&
+                               fs::is_regular_file(fs::symlink_status(dest / kDone, e)) && !e) {
+            std::string text, was;
+            try {
+                const Bytes a = read(pending), b = read(dest / kDone);
+                text.assign(a.begin(), a.end()), was.assign(b.begin(), b.end());
+            } catch (const std::exception &) {
+                was = text + "x"; // (one that can't be read: not known finished - set aside below, as an unfinished one)
+            }
+            if (was == text) {
+                fs::remove(pending, e);
+                if (e)
+                    throw Error("An earlier import's marker can't be removed: " + e.message());
+                fs::remove(dest / kDone, e);
+                try {
+                    removeNamedStage(dest, JsonParser(text).parse());
+                } catch (const std::exception &) { // (a record that can't be read: its stage, if any, left)
+                }
+            }
+        }
+        if (std::error_code had; fs::symlink_status(pending, had).type() != fs::file_type::not_found)
+        { // (one that can't be looked at: there)
+            const fs::path to = dest / (".vita-import-pending-" + unique() + ".json");
+            // (kept under the second name before this import's marker replaces it - a hard link, else its bytes copied,
+            // written whole in the stage and put in place -: stopped before the new marker is in place, the earlier one
+            // is still the profile's marker, for the next start and the tool. CRO-U 706dbb9 renames it aside first, which
+            // left a profile with an unfinished import and no marker - taken for idle - in between (PR14's architecture
+            // finding). One that isn't a plain file, and can't be linked, is renamed aside as there)
+            std::error_code linked;
+            fs::create_hard_link(pending, to, linked);
+            if (linked && fs::is_regular_file(fs::symlink_status(pending, had)) && !had) {
+                const Bytes b = read(pending);
+                write(stage / ".vita-import-aside.json", std::string(b.begin(), b.end()));
+                fs::rename(stage / ".vita-import-aside.json", to);
+            } else if (linked) {
+                fs::rename(pending, to); // (throws: nothing placed yet, undone - the earlier marker where it was)
+                movedAside = true;
+            }
+            aside = to;
+        }
+        if (placed)
+            placed(0);
         fs::rename(stage / kPending, pending);
         marked = true;
         std::error_code stale; // (an earlier import's finished record, its marker replaced: never this one's - another stage)
@@ -1130,6 +1191,12 @@ inline std::string install(const Plan &plan, const std::string &destination,
             if (marked)
                 fs::remove(pending, ignored);
             fs::remove_all(stage, ignored);
+            // (the earlier import's marker set aside back in its place: the profile as it was before this one - never
+            // over a marker still there; CR1-U's)
+            if (!aside.empty() && !marked && !movedAside)
+                fs::remove(aside, ignored); // (its second name: the earlier marker never left its place)
+            else if (!aside.empty() && fs::symlink_status(pending, ignored).type() == fs::file_type::not_found)
+                fs::rename(aside, pending, ignored);
         }
         if (!restored)
             throw Error("Import failed. Restore your previous saves from " + pathText(backup));
@@ -1211,10 +1278,7 @@ inline Resumed resume(const std::string &destination) {
                                 ec.message(),
                             n};
                 fs::remove(done, ec); // (one left: not a later marker's - its bytes are this one's)
-                const std::string named = record["stage"].kind == Json::String ? record["stage"].s() : std::string();
-                if (plainName(named, ".vita-import-") && named != kPending && named != kDone &&
-                    fs::is_directory(fs::symlink_status(dest / fs::u8path(named), ec)))
-                    fs::remove_all(dest / fs::u8path(named), ec);
+                removeNamedStage(dest, record);
                 return {Resumed::Finished, "every file was put in place before; its marker removed now", n};
             }
         }

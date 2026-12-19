@@ -654,7 +654,7 @@ void Viewer::inputToken(const std::string& t) {
     // quality's arrows)
     static const std::pair<const char*, int> kOptionTaps[] = {{"title", 3101}, {"manual", 3102}, {"quality-", 3103}, {"quality+", 3104},
                                                               {"language-", 3105}, {"language+", 3106}, {"yes", 3201}, {"no", 3202},
-                                                              {"graphics", 3110}};
+                                                              {"graphics", 3110}, {"cheats", 3115}};
     for (const auto& [n, id] : kOptionTaps)
         if (t == n && (id == 3201 || id == 3202 ? optionsAsk : optionsOpen || optionsAsk)) { // (Yes / No: only to a question asked - Yes alone went to the title)
             optionTap(id);

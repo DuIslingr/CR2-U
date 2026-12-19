@@ -679,6 +679,24 @@ msgid "Off"
 msgstr "Desactivado"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr "Velocidad al explorar"
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr ""
+"Caminar por el mapa de 2 a 5 veces más rápido; sus escenas, diálogos y menús, igual"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr "Velocidad de combate"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr "Combates de 2 a 5 veces más rápidos"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr "HP infinitos"
 
@@ -773,8 +791,12 @@ msgid "All Off"
 msgstr "Desactivar todo"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
-msgstr "Desactiva todos los trucos"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr "Desactiva todos los trucos; exploración y combates a velocidad normal"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Back to the options"
+msgstr "Volver a las opciones"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Back to the settings"
@@ -1030,24 +1052,6 @@ msgid "Hold the current landscape direction and restore it on restart"
 msgstr "Mantener la orientación horizontal actual y restaurarla al reiniciar"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr "Velocidad al explorar"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr ""
-"Caminar por el mapa de 2 a 5 veces más rápido; sus escenas, diálogos y menús, igual"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr "Velocidad de combate"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr "Combates de 2 a 5 veces más rápidos"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
 msgstr "Intercambiar ○ y ×"
 
@@ -1079,9 +1083,9 @@ msgstr "Trucos"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
+"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
 msgstr ""
-"Los trucos propios del port: HP / MP infinitos, muerte de un golpe, medidores llenos, multiplicadores de EXP y SP..."
+"Los trucos propios del port: velocidad al explorar y de combate, HP / MP infinitos, muerte de un golpe, medidores llenos, multiplicadores de EXP y SP..."
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

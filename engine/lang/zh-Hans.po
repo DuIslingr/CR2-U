@@ -649,6 +649,23 @@ msgid "Off"
 msgstr "关闭"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr "地图速度"
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr "地图上行走速度为2～5倍；场景、对话和菜单保持原样"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr "战斗速度"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr "战斗加快2～5倍"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr "无限HP"
 
@@ -736,8 +753,12 @@ msgid "All Off"
 msgstr "全部关闭"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
-msgstr "关闭所有作弊"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr "关闭所有作弊，地图和战斗恢复原速"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Back to the options"
+msgstr "返回选项"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Back to the settings"
@@ -982,23 +1003,6 @@ msgid "Hold the current landscape direction and restore it on restart"
 msgstr "保持当前横屏方向，重启后恢复"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr "地图速度"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr "地图上行走速度为2～5倍；场景、对话和菜单保持原样"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr "战斗速度"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr "战斗加快2～5倍"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
 msgstr "交换○和×"
 
@@ -1027,8 +1031,8 @@ msgstr "作弊"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr "移植版自带的作弊：无限HP／MP、一击必杀、槽全满、EXP和SP倍率…"
+"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
+msgstr "移植版自带的作弊：地图速度和战斗速度、无限HP／MP、一击必杀、槽全满、EXP和SP倍率…"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

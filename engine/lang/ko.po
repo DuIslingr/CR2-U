@@ -654,6 +654,23 @@ msgid "Off"
 msgstr "끄기"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr "필드 속도"
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr "필드 이동을 2~5배 빠르게. 장면, 대화, 메뉴는 그대로"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr "전투 속도"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr "전투를 2~5배속으로"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr "HP 무한"
 
@@ -741,8 +758,12 @@ msgid "All Off"
 msgstr "모두 끄기"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
-msgstr "치트를 모두 끔"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr "치트를 모두 끄고 필드와 전투를 원래 속도로 되돌림"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Back to the options"
+msgstr "옵션으로 돌아가기"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Back to the settings"
@@ -987,23 +1008,6 @@ msgid "Hold the current landscape direction and restore it on restart"
 msgstr "현재 가로 방향을 유지하고 다시 시작할 때 복원"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr "필드 속도"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr "필드 이동을 2~5배 빠르게. 장면, 대화, 메뉴는 그대로"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr "전투 속도"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr "전투를 2~5배속으로"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
 msgstr "○와 × 교체"
 
@@ -1032,8 +1036,8 @@ msgstr "치트"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr "이식판 자체 치트: HP / MP 무한, 일격필살, 게이지 최대, EXP·SP 배율…"
+"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
+msgstr "이식판 자체 치트: 필드 속도·전투 속도, HP / MP 무한, 일격필살, 게이지 최대, EXP·SP 배율…"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

@@ -635,6 +635,23 @@ msgid "Off"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr ""
 
@@ -722,7 +739,11 @@ msgid "All Off"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Back to the options"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
@@ -968,23 +989,6 @@ msgid "Hold the current landscape direction and restore it on restart"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
 msgstr ""
 
@@ -1013,7 +1017,7 @@ msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
+"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp

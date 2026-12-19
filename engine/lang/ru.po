@@ -671,6 +671,24 @@ msgid "Off"
 msgstr "Выкл."
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr "Скорость передвижения"
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr ""
+"Ходьба по локации в 2–5 раз быстрее – сцены, разговоры и меню как есть"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr "Скорость боя"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr "Сражения проходят в 2–5 раз быстрее"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr "Бесконечное здоровье"
 
@@ -760,8 +778,12 @@ msgid "All Off"
 msgstr "Выключить все"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
-msgstr "Выключить все читы"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr "Выключить все читы; передвижение и бои с обычной скоростью"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Back to the options"
+msgstr "Назад к настройкам игры"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Back to the settings"
@@ -1017,24 +1039,6 @@ msgstr ""
 "Удерживать текущую альбомную ориентацию и восстанавливать её при перезапуске"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr "Скорость передвижения"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr ""
-"Ходьба по локации в 2–5 раз быстрее – сцены, разговоры и меню как есть"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr "Скорость боя"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr "Сражения проходят в 2–5 раз быстрее"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
 msgstr "Поменять местами ○ и ×"
 
@@ -1065,9 +1069,9 @@ msgstr "Читы"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
+"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
 msgstr ""
-"Собственные читы порта: бесконечные здоровье / магия, убийство одним ударом, полные шкалы, множители опыта и SP..."
+"Собственные читы порта: скорость передвижения и боя, бесконечные здоровье / магия, убийство одним ударом, полные шкалы, множители опыта и SP..."
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

@@ -161,6 +161,7 @@ bool Viewer::optionsKey(SDL_Keycode k) {
         if (optionsCloseAt >= 0) return true; // (closing: +0x1c 30)
         if (k == SDLK_I) optionTap(3111);
         else if (k == SDLK_G || k == SDLK_TAB) openSettings();
+        else if (k == SDLK_C) openCheats();
         else if (k == SDLK_BACKSPACE || k == SDLK_RETURN || k == SDLK_KP_ENTER) optionsBack();
         else if (k == SDLK_UP) optionFocus = (optionFocus + 2) % 3;
         else if (k == SDLK_DOWN) optionFocus = (optionFocus + 1) % 3;
@@ -202,6 +203,7 @@ bool Viewer::optionsTapped(const TapRect& r, float x) {
         if (optionsCloseAt >= 0) return true; // (closing)
         if (r.id == 100) optionsBack();
         else if (r.id == 3110) openSettings();
+        else if (r.id == 3115) openCheats();
         else if ((r.id >= 3100 && r.id < 3300) || r.id == 4036 || r.id == 4037 || r.id == 4098 || r.id == 4099) optionTap(r.id);
         else if (r.id >= 2000 && r.id < 2003) {
             const float a = std::min(r.x0, r.x1), b = std::max(r.x0, r.x1);
@@ -1041,7 +1043,7 @@ void Viewer::titleToken(const std::string& tok) {
         else if (tok == "back") closeSettings();
     } else if (titleMenu.stage == 9) {
         static const std::pair<const char*, int> kOptionTaps[] = {{"import", 3111}, {"reset", 3101}, {"manual", 3102}, {"yes", 3201}, {"no", 3202},
-                                                                  {"graphics", 3110}};
+                                                                  {"graphics", 3110}, {"cheats", 3115}};
         for (const auto& [name, id] : kOptionTaps)
             if (tok == name && (optionsOpen || optionsAsk)) return optionTap(id); // (the options' Reset Data and its questions)
         if (tok == "back" && optionsOpen) optionsBack(); // (TitleOptionMenu's Back: its close)
@@ -1381,6 +1383,7 @@ void Viewer::optionTap(int id) {
     case 3112: saveImportAnswer(true); break;
     case 3113: case 3114: saveImportAnswer(false); break;
     case 3110: openSettings(); break; // (CR2-U's Display & Graphics)
+    case 3115: openCheats(); break;   // (CR2-U's Cheats)
     case 4036: case 4037:
         settings.lockOrientation = id == 4036;
         mobile::orientation(window, settings.lockOrientation, settings.landscapeFlipped, settings.lockOrientation);
@@ -1650,13 +1653,24 @@ void Viewer::drawOptions(const Mat4& view, const Mat4& proj, int w, int h) {
             poseUi(c, "circlebtn_fr", 0);
             float sx, sy, ex, ey;
             if (!uiJoint(c, "tapAreaS01", sx, sy) || !uiJoint(c, "tapAreaE01", ex, ey)) break;
-            const float bw = std::abs(ex - sx), cx = std::min(q.x0, q.x1) - 0.015f - bw * 0.5f, cy = (q.y0 + q.y1) * 0.5f;
-            const float ox = cx - (sx + ex) * 0.5f, oy = cy - (sy + ey) * 0.5f;
-            c.fig.place.m[3] = ox, c.fig.place.m[7] = oy;
-            poseUi(c, "circlebtn_fr", 0);
-            drawFigure(c.fig, view.data());
-            drawBorderedText("Graphics", 26, cx, cy, w, h, false, 1.0f, bw * 0.9f);
-            tapRects.push_back({3110, sx + ox, sy + oy, ex + ox, ey + oy});
+            const float bw = std::abs(ex - sx);
+            // (and CR2-U's Cheats - their own page, Field and Battle Speed on it: the same button in the bottom row, right of
+            // the Manual's - C, or a tap)
+            TapRect manual{};
+            for (const TapRect& m : tapRects)
+                if (m.id == 3102) manual = m;
+            const struct { const char* label; int id; float cx, cy; } buttons[2] = {
+                {"Graphics", 3110, std::min(q.x0, q.x1) - 0.015f - bw * 0.5f, (q.y0 + q.y1) * 0.5f},
+                {"Cheats", 3115, std::max(manual.x0, manual.x1) + 0.04f + bw * 0.5f, (manual.y0 + manual.y1) * 0.5f}};
+            for (const auto& b : buttons) {
+                if (b.id == 3115 && manual.id != 3102) continue; // (no Manual: no row for it)
+                const float ox = b.cx - (sx + ex) * 0.5f, oy = b.cy - (sy + ey) * 0.5f;
+                c.fig.place.m[3] = ox, c.fig.place.m[7] = oy;
+                poseUi(c, "circlebtn_fr", 0);
+                drawFigure(c.fig, view.data());
+                drawBorderedText(b.label, 26, b.cx, b.cy, w, h, false, 1.0f, bw * 0.9f);
+                tapRects.push_back({b.id, sx + ox, sy + oy, ex + ox, ey + oy});
+            }
             // (Import Vita Saves: a row of the Graphics list at the title - the band below the volume
             // bars is Lock Orientation's)
 

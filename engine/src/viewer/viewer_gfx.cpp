@@ -334,6 +334,11 @@ auto Viewer::cheatRows() -> std::vector<SettingRow> {
         };
     };
     auto x = [](int v) { return v > 1 ? std::to_string(v) + "x" : std::string(tr("Off")); };
+    Settings& s = settings;
+    rows.push_back({tr("Field Speed"), x(s.fieldSpeed), tr("Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"), true,
+                    [&s](int d) { s.fieldSpeed = (s.fieldSpeed - 1 + d + 5) % 5 + 1; }});
+    rows.push_back({tr("Battle Speed"), x(s.battleSpeed), tr("The battles 2 .. 5 times as fast"), true,
+                    [&s](int d) { s.battleSpeed = (s.battleSpeed - 1 + d + 5) % 5 + 1; }});
     rows.push_back({tr("Infinite HP"), onOff(c.hp), tr("The party's HP back to full after every blow: never felled"), true, flip(c.hp)});
     rows.push_back({tr("Infinite MP"), onOff(c.mp), tr("The party's skills and sopia cost no MP; MP full between battles too"), true, flip(c.mp)});
     rows.push_back({tr("One-Hit Kills"), onOff(c.oneHit), tr("A party blow that lands fells the monster (a miss is still a miss)"), true, flip(c.oneHit)});
@@ -347,8 +352,9 @@ auto Viewer::cheatRows() -> std::vector<SettingRow> {
     rows.push_back({tr("EXP Multiplier"), x(c.exp), tr("The EXP the monsters give, this many times as much"), true, times(c.exp)});
     rows.push_back({tr("SP Multiplier"), x(c.sp), tr("The SP the sopia gain, this many times as much"), true, times(c.sp)});
     rows.push_back({tr("Max Oz"), onOff(c.maxOz), tr("The Oz kept at 9,999,999 (turned off it stays where it is)"), true, flip(c.maxOz)});
-    rows.push_back({tr("All Off"), "", tr("Every cheat off"), true, [&c](int) { c = Settings::Cheats(); }});
-    rows.push_back({tr("Back"), "", tr("Back to the settings"), true, [this](int) { settingsPage = 0, settingsCursor = 0; }});
+    rows.push_back({tr("All Off"), "", tr("Every cheat off, the field and the battles at their own speed"), true,
+                    [&c, &s](int) { c = Settings::Cheats(), s.fieldSpeed = s.battleSpeed = 1; }});
+    rows.push_back({tr("Back"), "", cheatsDirect ? tr("Back to the options") : tr("Back to the settings"), true, [this](int) { closeSettings(); }});
     return rows;
 }
 void Viewer::applyFieldCheats() {
@@ -512,11 +518,6 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
                         mobile::orientation(window, s.lockOrientation, s.landscapeFlipped, s.lockOrientation);
                         orientationApplied = false;
                     }});
-    auto speed = [](int x) { return x > 1 ? std::to_string(x) + "x" : std::string(tr("Off")); };
-    rows.push_back({tr("Field Speed"), speed(s.fieldSpeed), tr("Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"), true,
-                    [&s](int d) { s.fieldSpeed = (s.fieldSpeed - 1 + d + 5) % 5 + 1; }});
-    rows.push_back({tr("Battle Speed"), speed(s.battleSpeed), tr("The battles 2 .. 5 times as fast"), true,
-                    [&s](int d) { s.battleSpeed = (s.battleSpeed - 1 + d + 5) % 5 + 1; }});
     rows.push_back({tr("Swap ○ and ×"), onOff(s.padSwap),
                     s.padSwap ? tr("A controller's × (the bottom button) confirms, ○ (the right one) goes back")
                               : tr("A controller's ○ (the right button) confirms, × (the bottom one) goes back - as on the Vita"),
@@ -524,15 +525,17 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
     if (titleOptions()) // (the saves: only before a game is loaded - its confirmation over the options)
         rows.push_back({tr("Import Vita Saves"), "", tr("Import your decrypted Vita saves (docs/VITA_SAVES.md) - or press I in the options"), true,
                         [this](int) { settingsOpen = false, optionTap(3111); }});
-    rows.push_back({tr("Cheats"), s.cheats.any() ? tr("On") : "",
-                    tr("The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."),
+    rows.push_back({tr("Cheats"), s.cheats.any() || s.fieldSpeed > 1 || s.battleSpeed > 1 ? tr("On") : "",
+                    tr("The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."),
                     true, [this](int) { settingsPage = 1, settingsCursor = 0; }});
     rows.push_back({tr("Defaults"), "", tr("Every setting here back to its default (the cheats and the menu language as they are)"), true, [this, &s](int) {
                         const Settings::Cheats keep = s.cheats;
+                        const int fieldSpeed = s.fieldSpeed, battleSpeed = s.battleSpeed; // (the Cheats page's)
                         const std::string lang = s.uiLang;
                         const bool fanText = s.fanText;
                         s = Settings();
                         s.cheats = keep, s.uiLang = lang, s.fanText = fanText, sessionDisplay = -1, sessionKind = 0;
+                        s.fieldSpeed = fieldSpeed, s.battleSpeed = battleSpeed;
                     }});
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
     // Quit Game (CRO-U #16, the desktop's: a phone's app is left as the system leaves it) - asked first, on the
@@ -557,13 +560,15 @@ void Viewer::settingChange(int row, int dir) {
     audio.playSe(0xb4, false);
 }
 // (over the options, which stay open beneath: what waits for them closing waits on)
-void Viewer::openSettings() { settingsOpen = true, settingsStart = uiClock, settingsCursor = 0, settingsPage = 0; }
+void Viewer::openSettings() { settingsOpen = true, settingsStart = uiClock, settingsCursor = 0, settingsPage = 0, cheatsDirect = false; }
+// the options' own Cheats button: the Cheats page alone, its Back the options again
+void Viewer::openCheats() { openSettings(), settingsPage = 1, cheatsDirect = true; }
 void Viewer::closeSettings() {
-    if (settingsPage) { // (the Cheats: back to the settings first)
+    if (settingsPage && !cheatsDirect) { // (the Cheats from the settings' row: back to the settings first)
         settingsPage = 0, settingsCursor = 0;
         return;
     }
-    settingsOpen = false, optionsStart = uiClock;
+    settingsOpen = false, settingsPage = 0, cheatsDirect = false, optionsStart = uiClock;
 }
 void Viewer::drawSettings(const Mat4& view, int w, int h) {
     tapRects.clear();

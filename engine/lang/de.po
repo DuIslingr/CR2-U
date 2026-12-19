@@ -680,6 +680,24 @@ msgid "Off"
 msgstr "Aus"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr "Lauftempo"
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr ""
+"Das Gehen auf dem Feld 2 bis 5 Mal so schnell – Szenen, Gespräche und Menüs wie sie sind"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr "Kampftempo"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr "Kämpfe 2- bis 5-mal so schnell"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr "Unendliche HP"
 
@@ -773,8 +791,12 @@ msgid "All Off"
 msgstr "Alle aus"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
-msgstr "Alle Cheats aus"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr "Alle Cheats aus, Lauf- und Kampftempo normal"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Back to the options"
+msgstr "Zurück zu den Optionen"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Back to the settings"
@@ -1032,24 +1054,6 @@ msgstr ""
 "Die aktuelle Querformat-Richtung halten und beim Neustart wiederherstellen"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr "Lauftempo"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr ""
-"Das Gehen auf dem Feld 2 bis 5 Mal so schnell – Szenen, Gespräche und Menüs wie sie sind"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr "Kampftempo"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr "Kämpfe 2- bis 5-mal so schnell"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
 msgstr "○ und × tauschen"
 
@@ -1081,9 +1085,9 @@ msgstr "Cheats"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
+"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
 msgstr ""
-"Die eigenen Cheats des Ports: unendliche HP / MP, Sofort-K.O., volle Anzeigen, EXP- und SP-Multiplikatoren ..."
+"Die eigenen Cheats des Ports: Lauf- und Kampftempo, unendliche HP / MP, Sofort-K.O., volle Anzeigen, EXP- und SP-Multiplikatoren ..."
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

@@ -653,6 +653,23 @@ msgid "Off"
 msgstr "オフ"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr "フィールド速度"
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr "フィールドの移動を2～5倍速に。シーン、会話、メニューはそのまま"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr "戦闘速度"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr "戦闘を2～5倍速に"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr "HP無限"
 
@@ -740,8 +757,12 @@ msgid "All Off"
 msgstr "すべてオフ"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
-msgstr "チートをすべてオフ"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr "チートをすべてオフにし、フィールドと戦闘を通常の速度に戻す"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Back to the options"
+msgstr "オプションに戻る"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Back to the settings"
@@ -986,23 +1007,6 @@ msgid "Hold the current landscape direction and restore it on restart"
 msgstr "現在の横向きを保ち、再起動時にも戻す"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr "フィールド速度"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr "フィールドの移動を2～5倍速に。シーン、会話、メニューはそのまま"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr "戦闘速度"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr "戦闘を2～5倍速に"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
 msgstr "○と×を入れ替え"
 
@@ -1031,8 +1035,8 @@ msgstr "チート"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr "移植版独自のチート：HP／MP無限、一撃必殺、ゲージ最大、EXP・SP倍率…"
+"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
+msgstr "移植版独自のチート：フィールド速度・戦闘速度、HP／MP無限、一撃必殺、ゲージ最大、EXP・SP倍率…"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

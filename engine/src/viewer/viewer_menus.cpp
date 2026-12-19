@@ -3212,7 +3212,7 @@ bool Viewer::fieldToken(const std::string& t) {
     else {
         static const std::pair<const char*, int> kOptionTaps[] = {{"title", 3101}, {"manual", 3102}, {"quality-", 3103}, {"quality+", 3104},
                                                                   {"language-", 3105}, {"language+", 3106}, {"yes", 3201}, {"no", 3202},
-                                                              {"graphics", 3110}};
+                                                              {"graphics", 3110}, {"cheats", 3115}};
         for (const auto& [n, id] : kOptionTaps)
             if (t == n && (optionsOpen || optionsAsk)) {
                 optionTap(id);

@@ -42,9 +42,9 @@ the [README](../README.md).
 
 ## Gameplay
 
-- Field Speed and Battle Speed, 2x to 5x. *(Display & Graphics > Field Speed, Battle Speed)*
+- Field Speed and Battle Speed, 2x to 5x. *(Options > Cheats, with the cheats)*
 - Cheats: Infinite HP, Infinite MP, One-Hit Kills, Full Break Gauge, Full Charge Gauge, Always First Strike, No Random
-  Battles, EXP and SP Multipliers, Max Oz. *(Display & Graphics > Cheats)*
+  Battles, EXP and SP Multipliers, Max Oz. *(Options > Cheats, or Display & Graphics > Cheats)*
 
 ## Controls
 

@@ -248,11 +248,13 @@ struct Viewer {
     bool settingsOpen = false;
     int settingsCursor = 0;
     int settingsPage = 0; // (0 the settings, 1 the Cheats)
+    bool cheatsDirect = false; // (the Cheats opened by the options' own Cheats button: Back closes them)
     std::vector<SettingRow> cheatRows();
     float settingsStart = 0;
     std::vector<SettingRow> settingRows();
     void settingChange(int row, int dir);
     void openSettings();
+    void openCheats();
     void closeSettings();
     void drawSettings(const Mat4& view, int w, int h);
     bool settingsKey(SDL_Keycode k);

@@ -865,6 +865,20 @@ int newSessionSelfTest() {
         SDL_FlushEvent(SDL_EVENT_QUIT);
         std::printf("quit game: asked, Yes quits: %s\n", quit ? "ok" : "WRONG");
         if (!quit) { ++problems; std::puts("new session FAILED: Quit Game"); }
+        // the Cheats: their own page from the options' button - Field and Battle Speed on it, not in the settings -, its Back the options
+        v.openCheats();
+        std::vector<Viewer::SettingRow> cheats = v.settingRows();
+        bool own = v.settingsOpen && v.settingsPage == 1 && cheats.size() > 2 && cheats[0].label == "Field Speed" && cheats[1].label == "Battle Speed";
+        v.closeSettings();
+        own = own && !v.settingsOpen && v.settingsPage == 0;
+        v.openSettings();
+        for (const Viewer::SettingRow& r : v.settingRows()) own = own && r.label != "Field Speed" && r.label != "Battle Speed";
+        v.settingsPage = 1; // (from the settings' Cheats row: Back to the settings)
+        v.closeSettings();
+        own = own && v.settingsOpen && v.settingsPage == 0;
+        v.closeSettings();
+        std::printf("cheats: their own page, the speeds on it: %s\n", own ? "ok" : "WRONG");
+        if (!own) { ++problems; std::puts("new session FAILED: the Cheats page"); }
         // Esc's quit question (CR1-U #17 / CRO-U #31): No in focus - Return answers No and nothing quits; Up then Return quits
         SDL_FlushEvent(SDL_EVENT_QUIT);
         v.quitAskAt = v.uiClock, v.askWas = 50, v.askFocus = 1;

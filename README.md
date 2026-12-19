@@ -124,7 +124,8 @@ folder holding `cr2view` (or `cr2view.exe`, `cr2view.app`, the AppImage). On And
 ## Settings
 
 The title's **Options** has the game's own settings. Its **Graphics** button (or **G** / **Tab**) opens CR2-U's own
-list, **Display & Graphics**, saved in `settings.ini`. Every setting can also be given on the
+list, **Display & Graphics**, and its **Cheats** button (or **C**) the [cheats](#gameplay-options) page, Field and Battle
+Speed with them. Both are saved in `settings.ini`. Every setting can also be given on the
 [command line](#where-things-are-stored).
 
 **Display**
@@ -156,11 +157,10 @@ list, **Display & Graphics**, saved in `settings.ini`. Every setting can also be
 
 | Setting | Choices |
 |---|---|
-| Field Speed, Battle Speed | Off or 2x to 5x |
 | Swap ○ and × | which controller button confirms |
 | Lock Orientation | keep the current landscape direction (phones) |
 | Import Vita Saves | on the title screen: see [Saves](#saves) |
-| Cheats | the [cheats](#gameplay-options) page |
+| Cheats | the [cheats](#gameplay-options) page (also the Options' own **Cheats** button) |
 | Defaults | every setting here back to its default (the cheats and the menu language as they are) |
 | Quit Game | closes the game, after asking (desktop) |
 
@@ -222,6 +222,7 @@ original's code references: [docs/CONTROLS.md](docs/CONTROLS.md).
 | Tab | the field tab (Camp, Map, Save); Display & Graphics in the options |
 | C | Camp |
 | G | Display & Graphics, in the options |
+| C | Cheats, in the options (on the field: Camp) |
 | F (hold) | fast-forward messages, skip a cutscene |
 | 1 / 2 | the party's two slots (organizing the party in town) |
 | Space | pause |
@@ -230,12 +231,16 @@ original's code references: [docs/CONTROLS.md](docs/CONTROLS.md).
 
 ## Gameplay options
 
+**Cheats** - their own page: the Options' **Cheats** button (or **C**), or Display & Graphics > Cheats. The port's own,
+not the original's:
+
 - **Field Speed** - walking the field 2 to 5 times as fast; its scenes, talk and menus stay as they are.
 - **Battle Speed** - the battles 2 to 5 times as fast.
+- Infinite HP, Infinite MP, One-Hit Kills, Full Break Gauge, Full Charge Gauge, Always First Strike, No Random Battles
+  (the story's battles still come), EXP Multiplier and SP Multiplier (2x, 3x, 5x or 10x), Max Oz.
+- **All Off** turns every cheat off and the speeds back to normal.
 
-**Cheats** (Display & Graphics > Cheats; the port's own, not the original's): Infinite HP, Infinite MP, One-Hit Kills,
-Full Break Gauge, Full Charge Gauge, Always First Strike, No Random Battles (the story's battles still come), EXP
-Multiplier and SP Multiplier (2x, 3x, 5x or 10x), Max Oz, and **All Off**. They are saved with the settings.
+They are saved with the settings.
 
 ## Languages and fan translations
 

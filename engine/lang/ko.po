@@ -449,7 +449,7 @@ msgstr "복사해 둔 폴더..."
 msgid "An archive..."
 msgstr "압축 파일..."
 
-#: src/viewer/setup.cpp src/viewer/viewer_gfx.cpp
+#: src/viewer/setup.cpp
 msgid "Back"
 msgstr "뒤로"
 
@@ -762,12 +762,8 @@ msgid "Every cheat off, the field and the battles at their own speed"
 msgstr "치트를 모두 끄고 필드와 전투를 원래 속도로 되돌림"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Back to the options"
-msgstr "옵션으로 돌아가기"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Back to the settings"
-msgstr "설정으로 돌아가기"
+msgid "The story's text and voices, the game's own menus"
+msgstr "스토리의 텍스트와 음성, 게임 자체의 메뉴"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Auto ({0})"
@@ -829,6 +825,10 @@ msgid ""
 msgstr "피하기: 메뉴와 텍스트를 카메라 노치나 펀치 홀에서 떨어뜨림(화면은 어느 쪽이든 꽉 참)"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Hold the current landscape direction and restore it on restart"
+msgstr "현재 가로 방향을 유지하고 다시 시작할 때 복원"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "VSync"
 msgstr "VSync"
 
@@ -863,6 +863,14 @@ msgid ""
 msgstr "Vulkan: 업스케일러, MSAA, 더 빠른 경로. OpenGL: Vulkan이 시작되지 않는 곳에서"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Quality"
+msgstr "품질"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The game's own graphics quality"
+msgstr "게임 자체의 그래픽 품질"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "{0} (n/a)"
 msgstr "{0} (사용 불가)"
 
@@ -878,10 +886,6 @@ msgstr "장면을 작게 렌더링한 뒤 원래 크기로 재구성. 메뉴는 
 #: src/viewer/viewer_gfx.cpp
 msgid "Native AA"
 msgstr "네이티브 AA"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Quality"
-msgstr "품질"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Balanced"
@@ -1000,12 +1004,8 @@ msgid "The models as the game built them"
 msgstr "게임이 만든 그대로의 모델"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Lock Orientation"
-msgstr "화면 방향 고정"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Hold the current landscape direction and restore it on restart"
-msgstr "현재 가로 방향을 유지하고 다시 시작할 때 복원"
+msgid "The volume"
+msgstr "음량"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
@@ -1031,15 +1031,6 @@ msgid ""
 msgstr "복호화한 Vita 세이브 가져오기(docs/VITA_SAVES.md). 옵션에서 I 키로도 가능"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Cheats"
-msgstr "치트"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr "이식판 자체 치트: 필드 속도·전투 속도, HP / MP 무한, 일격필살, 게이지 최대, EXP·SP 배율…"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Defaults"
 msgstr "기본값"
 
@@ -1055,3 +1046,23 @@ msgstr "게임 종료"
 #: src/viewer/viewer_gfx.cpp
 msgid "Close CR2-U. What you haven't saved is lost."
 msgstr "CR2-U를 종료합니다. 저장하지 않은 진행 상황은 사라집니다."
+
+#: src/viewer/viewer_gfx.cpp
+msgid "OK"
+msgstr "확인"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Graphics"
+msgstr "그래픽"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Sound"
+msgstr "사운드"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Game"
+msgstr "게임"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Cheats"
+msgstr "치트"

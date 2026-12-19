@@ -448,7 +448,7 @@ msgstr "コピー済み…"
 msgid "An archive..."
 msgstr "アーカイブ…"
 
-#: src/viewer/setup.cpp src/viewer/viewer_gfx.cpp
+#: src/viewer/setup.cpp
 msgid "Back"
 msgstr "戻る"
 
@@ -761,12 +761,8 @@ msgid "Every cheat off, the field and the battles at their own speed"
 msgstr "チートをすべてオフにし、フィールドと戦闘を通常の速度に戻す"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Back to the options"
-msgstr "オプションに戻る"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Back to the settings"
-msgstr "設定に戻る"
+msgid "The story's text and voices, the game's own menus"
+msgstr "物語のテキストと音声、ゲーム本来のメニュー"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Auto ({0})"
@@ -828,6 +824,10 @@ msgid ""
 msgstr "回避：メニューと文字をカメラのノッチやパンチホールから離す（映像はどちらでも全画面）"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Hold the current landscape direction and restore it on restart"
+msgstr "現在の横向きを保ち、再起動時にも戻す"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "VSync"
 msgstr "VSync"
 
@@ -862,6 +862,14 @@ msgid ""
 msgstr "Vulkan：アップスケーラー、MSAA、より速い描画。OpenGL：Vulkanが起動しない環境向け"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Quality"
+msgstr "品質"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The game's own graphics quality"
+msgstr "ゲーム本来の画質"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "{0} (n/a)"
 msgstr "{0}（使用不可）"
 
@@ -877,10 +885,6 @@ msgstr "シーンを小さく描いてフルサイズに再構築。メニュー
 #: src/viewer/viewer_gfx.cpp
 msgid "Native AA"
 msgstr "ネイティブAA"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Quality"
-msgstr "品質"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Balanced"
@@ -999,12 +1003,8 @@ msgid "The models as the game built them"
 msgstr "ゲームが作ったままのモデル"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Lock Orientation"
-msgstr "画面の向きを固定"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Hold the current landscape direction and restore it on restart"
-msgstr "現在の横向きを保ち、再起動時にも戻す"
+msgid "The volume"
+msgstr "音量"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
@@ -1030,15 +1030,6 @@ msgid ""
 msgstr "復号したVitaのセーブを取り込む（docs/VITA_SAVES.md）。オプションでIキーでも可"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Cheats"
-msgstr "チート"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr "移植版独自のチート：フィールド速度・戦闘速度、HP／MP無限、一撃必殺、ゲージ最大、EXP・SP倍率…"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Defaults"
 msgstr "初期設定"
 
@@ -1054,3 +1045,23 @@ msgstr "ゲームを終了"
 #: src/viewer/viewer_gfx.cpp
 msgid "Close CR2-U. What you haven't saved is lost."
 msgstr "CR2-Uを終了します。セーブしていない進行状況は失われます。"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "OK"
+msgstr "決定"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Graphics"
+msgstr "グラフィック"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Sound"
+msgstr "サウンド"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Game"
+msgstr "ゲーム"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Cheats"
+msgstr "チート"

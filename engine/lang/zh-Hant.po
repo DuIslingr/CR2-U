@@ -446,7 +446,7 @@ msgstr "已複製進來..."
 msgid "An archive..."
 msgstr "壓縮檔..."
 
-#: src/viewer/setup.cpp src/viewer/viewer_gfx.cpp
+#: src/viewer/setup.cpp
 msgid "Back"
 msgstr "返回"
 
@@ -757,12 +757,8 @@ msgid "Every cheat off, the field and the battles at their own speed"
 msgstr "關閉所有作弊，地圖與戰鬥恢復原速"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Back to the options"
-msgstr "返回選項"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Back to the settings"
-msgstr "返回設定"
+msgid "The story's text and voices, the game's own menus"
+msgstr "劇情的文字與語音、遊戲本身的選單"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Auto ({0})"
@@ -824,6 +820,10 @@ msgid ""
 msgstr "避開：選單和文字遠離鏡頭的瀏海或挖孔（畫面在兩種設定下都會鋪滿螢幕）"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Hold the current landscape direction and restore it on restart"
+msgstr "保持目前橫向方向，重新啟動後恢復"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "VSync"
 msgstr "VSync"
 
@@ -858,6 +858,14 @@ msgid ""
 msgstr "Vulkan：超解析度、MSAA和更快的路徑；OpenGL：用於無法啟動Vulkan的環境"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Quality"
+msgstr "品質"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The game's own graphics quality"
+msgstr "遊戲本身的畫質"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "{0} (n/a)"
 msgstr "{0}（不可用）"
 
@@ -873,10 +881,6 @@ msgstr "場景以較小尺寸繪製後重建為全尺寸；選單保持清晰"
 #: src/viewer/viewer_gfx.cpp
 msgid "Native AA"
 msgstr "原生AA"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Quality"
-msgstr "品質"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Balanced"
@@ -995,12 +999,8 @@ msgid "The models as the game built them"
 msgstr "遊戲原本的模型"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Lock Orientation"
-msgstr "鎖定方向"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Hold the current landscape direction and restore it on restart"
-msgstr "保持目前橫向方向，重新啟動後恢復"
+msgid "The volume"
+msgstr "音量"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
@@ -1026,15 +1026,6 @@ msgid ""
 msgstr "匯入已解密的Vita存檔（docs/VITA_SAVES.md），也可在選項中按I"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Cheats"
-msgstr "作弊"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr "移植版自帶的作弊：地圖速度與戰鬥速度、無限HP／MP、一擊必殺、槽全滿、EXP和SP倍率…"
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Defaults"
 msgstr "預設值"
 
@@ -1050,3 +1041,23 @@ msgstr "結束遊戲"
 #: src/viewer/viewer_gfx.cpp
 msgid "Close CR2-U. What you haven't saved is lost."
 msgstr "關閉 CR2-U。未儲存的進度將會遺失。"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "OK"
+msgstr "確定"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Graphics"
+msgstr "圖形"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Sound"
+msgstr "聲音"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Game"
+msgstr "遊戲"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Cheats"
+msgstr "作弊"

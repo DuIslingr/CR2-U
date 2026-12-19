@@ -459,7 +459,7 @@ msgstr "Скопировано..."
 msgid "An archive..."
 msgstr "Архив..."
 
-#: src/viewer/setup.cpp src/viewer/viewer_gfx.cpp
+#: src/viewer/setup.cpp
 msgid "Back"
 msgstr "Назад"
 
@@ -782,12 +782,8 @@ msgid "Every cheat off, the field and the battles at their own speed"
 msgstr "Выключить все читы; передвижение и бои с обычной скоростью"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Back to the options"
-msgstr "Назад к настройкам игры"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Back to the settings"
-msgstr "Назад к настройкам"
+msgid "The story's text and voices, the game's own menus"
+msgstr "Текст и голоса сюжета, меню самой игры"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Auto ({0})"
@@ -852,6 +848,11 @@ msgstr ""
 "Обходить: меню и текст не заходят на вырез или отверстие камеры (картинка в любом случае на весь экран)"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Hold the current landscape direction and restore it on restart"
+msgstr ""
+"Удерживать текущую альбомную ориентацию и восстанавливать её при перезапуске"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "VSync"
 msgstr "VSync"
 
@@ -888,6 +889,14 @@ msgstr ""
 "Vulkan: масштабирование, MSAA и более быстрый путь; OpenGL – где Vulkan не запускается"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Quality"
+msgstr "Качество"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The game's own graphics quality"
+msgstr "Собственное качество графики игры"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "{0} (n/a)"
 msgstr "{0} (недоступно)"
 
@@ -904,10 +913,6 @@ msgstr ""
 #: src/viewer/viewer_gfx.cpp
 msgid "Native AA"
 msgstr "Нативный AA"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Quality"
-msgstr "Качество"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Balanced"
@@ -1030,13 +1035,8 @@ msgid "The models as the game built them"
 msgstr "Модели в том виде, в каком их создала игра"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Lock Orientation"
-msgstr "Блокировка ориентации"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Hold the current landscape direction and restore it on restart"
-msgstr ""
-"Удерживать текущую альбомную ориентацию и восстанавливать её при перезапуске"
+msgid "The volume"
+msgstr "Громкость"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
@@ -1064,16 +1064,6 @@ msgstr ""
 "Импортировать расшифрованные сохранения Vita (docs/VITA_SAVES.md) – или нажмите I в настройках"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Cheats"
-msgstr "Читы"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr ""
-"Собственные читы порта: скорость передвижения и боя, бесконечные здоровье / магия, убийство одним ударом, полные шкалы, множители опыта и SP..."
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Defaults"
 msgstr "По умолчанию"
 
@@ -1089,3 +1079,23 @@ msgstr "Выйти из игры"
 #: src/viewer/viewer_gfx.cpp
 msgid "Close CR2-U. What you haven't saved is lost."
 msgstr "Закрыть CR2-U. Всё несохранённое будет потеряно."
+
+#: src/viewer/viewer_gfx.cpp
+msgid "OK"
+msgstr "ОК"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Graphics"
+msgstr "Графика"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Sound"
+msgstr "Звук"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Game"
+msgstr "Игра"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Cheats"
+msgstr "Читы"

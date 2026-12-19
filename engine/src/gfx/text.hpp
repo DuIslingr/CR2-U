@@ -42,8 +42,10 @@ public:
     // `border` px (TextRenderer::SetBorderingEnable - getShadowBitmap): under it the line again
     // filled and stroked that wide, black, `border` to the right, the bitmap 2 x `border` wider;
     // the line's pixels grey by their coverage over it, as TextRenderer's luminance-alpha texture
+    // `outline`: the stroke `border` px all round instead, under the line where it is - no shadow to one side -, the
+    // bitmap `border` larger each way
     Image render(const std::string& utf8, int sizePx, int& width, int& height, std::vector<float>* penX = nullptr,
-                 int border = 0);
+                 int border = 0, bool outline = false);
 
     // Apple's (iOS, macOS): the system font of this PostScript name ("ArialMT", "HiraKakuProN-W6",
     // "PingFangSC-Regular") - its file from CoreText, its face in a collection by that name. False

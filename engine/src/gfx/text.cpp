@@ -206,7 +206,8 @@ static uint8_t coverage(const FT_Bitmap& b, unsigned x, unsigned y) {
     return 0;
 }
 
-Image TextRasterizer::render(const std::string& utf8, int sizePx, int& width, int& height, std::vector<float>* penX, int border) {
+Image TextRasterizer::render(const std::string& utf8, int sizePx, int& width, int& height, std::vector<float>* penX, int border,
+                             bool outline) {
     Image img;
     width = height = 0;
     if (penX) penX->clear();
@@ -259,17 +260,19 @@ Image TextRasterizer::render(const std::string& utf8, int sizePx, int& width, in
     width = int(advance + 0.5f);
     height = int(top + bottom + 0.5f);
     if (width <= 0 || height <= 0) return img;
+    const int pad = outline ? border : 0; // (an outline: the line and its stroke `pad` in from every edge)
     width += 2 * border;
+    height += 2 * pad;
     img.width = width;
     img.height = height;
     img.rgba.assign(size_t(width) * size_t(height) * 4, 0);
     for (size_t p = 0; p < img.rgba.size(); p += 4) img.rgba[p] = img.rgba[p + 1] = img.rgba[p + 2] = 255;
-    const int baseline = sizePx - 1; // (Text2Bitmap: drawText at y = size - 1)
+    const int baseline = sizePx - 1 + pad; // (Text2Bitmap: drawText at y = size - 1)
     if (border > 0) { // (the shadow: Paint's stroke `border` wide - half each side - over the fill, at x = border)
         std::vector<uint8_t> shadow(size_t(width) * size_t(height), 0);
         FT_Stroker stroker = nullptr;
         if (!FT_Stroker_New(impl_->lib, &stroker)) {
-            FT_Stroker_Set(stroker, FT_Fixed(border * 32), FT_STROKER_LINECAP_ROUND, FT_STROKER_LINEJOIN_ROUND, 0);
+            FT_Stroker_Set(stroker, FT_Fixed(border * (outline ? 64 : 32)), FT_STROKER_LINECAP_ROUND, FT_STROKER_LINEJOIN_ROUND, 0);
             for (const Glyph& gl : glyphs) {
                 FT_Face gf = gl.face;
                 FT_Glyph g = nullptr;
@@ -297,7 +300,7 @@ Image TextRasterizer::render(const std::string& utf8, int sizePx, int& width, in
         FT_Face gf = gl.face;
         if (FT_Load_Glyph(gf, gl.index, FT_LOAD_DEFAULT) || FT_Render_Glyph(gf->glyph, FT_RENDER_MODE_NORMAL)) continue;
         const FT_Bitmap& b = gf->glyph->bitmap;
-        const int ox = int(std::floor(gl.pen)) + gf->glyph->bitmap_left, oy = baseline - gf->glyph->bitmap_top;
+        const int ox = pad + int(std::floor(gl.pen)) + gf->glyph->bitmap_left, oy = baseline - gf->glyph->bitmap_top;
         for (unsigned y = 0; y < b.rows; ++y)
             for (unsigned x = 0; x < b.width; ++x) {
                 const int px = ox + int(x), py = oy + int(y);
@@ -332,7 +335,7 @@ bool TextRasterizer::addFallback(const std::string& path, std::string* error, in
 int TextRasterizer::covers(const std::string&, const std::string&) { return -1; }
 bool TextRasterizer::drawsAll(const std::string&) const { return false; }
 bool TextRasterizer::appleFont(const std::string&, std::string&, int&) { return false; }
-Image TextRasterizer::render(const std::string&, int, int& width, int& height, std::vector<float>* penX, int) {
+Image TextRasterizer::render(const std::string&, int, int& width, int& height, std::vector<float>* penX, int, bool) {
     width = height = 0;
     if (penX) penX->clear(); // (as the FreeType one: no stale positions from an earlier text)
     return Image();

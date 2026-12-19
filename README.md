@@ -123,27 +123,32 @@ folder holding `cr2view` (or `cr2view.exe`, `cr2view.app`, the AppImage). On And
 
 ## Settings
 
-The title's **Options** has the game's own settings. Its **Graphics** button (or **G** / **Tab**) opens CR2-U's own
-list, **Display & Graphics**, and its **Cheats** button (or **C**) the [cheats](#gameplay-options) page, Field and Battle
-Speed with them. Both are saved in `settings.ini`. Every setting can also be given on the
+**Options** (on the title, in the camp and in battle) has pages in the game's own style - **Display**, **Graphics**
+(two pages), **Sound**, **Game** and **Cheats** (three pages) - up to five rows each, with the page's name at the top
+between two arrows. They replace the game's single Options page: its settings (the volumes, Language, the graphics
+quality, Lock Orientation) are rows on these pages, each in its section, and the volumes keep the game's bars. The
+arrows, L / R (Page Up / Page Down) or Tab / Shift+Tab cycle through the pages, round from the last to the first. The
+mouse wheel or a swipe scrolls the rows, on from a page's last row to the next page. CR2-U's settings are saved in
+`settings.ini` (the game's own in its system data); every one can also be given on the
 [command line](#where-things-are-stored).
 
 **Display**
 
 | Setting | Choices |
 |---|---|
-| Menu Language | Auto (the default: the game's Language), English, or one of the [eight translations](#languages-and-fan-translations) of CR2-U's own text |
 | Display | Window, Fullscreen, Borderless (desktop) |
 | Resolution | the output size, up to 3840 x 2160 (Window: the window's own) |
 | Camera Cutout | Avoid or Ignore the camera's notch (phones) |
+| Lock Orientation | keep the current landscape direction (phones; the game's own setting) |
 | VSync | On / Off |
 | Frame Rate | 30, 60, 120, 144, 165, 240 or Unlimited. The game runs at 20 updates a second; the port draws the frames in between. |
+| Renderer | Vulkan (default) or OpenGL; takes effect on the next start |
 
 **Graphics**
 
 | Setting | Choices |
 |---|---|
-| Renderer | Vulkan (default) or OpenGL; takes effect on the next start |
+| Quality | the game's own graphics quality (its three levels) |
 | Upscaler | Off, FSR 3.1, FSR 4, DLSS (your own build), MetalFX (Apple). The scene renders smaller and is upscaled; menus stay sharp. One your system can't run says "(n/a)" with the reason. |
 | Upscale Mode | Native AA, Quality, Balanced, Performance, Ultra Performance |
 | Sharpness | FSR's sharpening strength |
@@ -153,14 +158,16 @@ Speed with them. Both are saved in `settings.ini`. Every setting can also be giv
 | HD Textures, HD Models | your own [replacement textures](#hd-textures) and [models](#hd-models) |
 | Smooth Models | rounds out every 3D model (4x or 9x triangles), keeping hard edges |
 
+**Sound** - the game's own BGM, Sound Effects and Voiceovers volumes, on its bars (Left / Right: 5% a step).
+
 **Game**
 
 | Setting | Choices |
 |---|---|
+| Language | the game's own: the story's text and voices, its menus (and a [fan translation](#languages-and-fan-translations)) |
+| Menu Language | Auto (the default: the game's Language), English, or one of the [eight translations](#languages-and-fan-translations) of CR2-U's own text |
 | Swap ○ and × | which controller button confirms |
-| Lock Orientation | keep the current landscape direction (phones) |
 | Import Vita Saves | on the title screen: see [Saves](#saves) |
-| Cheats | the [cheats](#gameplay-options) page (also the Options' own **Cheats** button) |
 | Defaults | every setting here back to its default (the cheats and the menu language as they are) |
 | Quit Game | closes the game, after asking (desktop) |
 
@@ -219,10 +226,8 @@ original's code references: [docs/CONTROLS.md](docs/CONTROLS.md).
 | F11 or Alt+Enter | windowed / fullscreen for this session (the fullscreen kind last chosen in Display, borderless at first); the next start opens as Display says; desktop only |
 | Page Up / Page Down | as L / R |
 | Y / N | answer a question |
-| Tab | the field tab (Camp, Map, Save); Display & Graphics in the options |
+| Tab | the field tab (Camp, Map, Save); the Options' next page (Shift+Tab: the one before) |
 | C | Camp |
-| G | Display & Graphics, in the options |
-| C | Cheats, in the options (on the field: Camp) |
 | F (hold) | fast-forward messages, skip a cutscene |
 | 1 / 2 | the party's two slots (organizing the party in town) |
 | Space | pause |
@@ -231,8 +236,7 @@ original's code references: [docs/CONTROLS.md](docs/CONTROLS.md).
 
 ## Gameplay options
 
-**Cheats** - their own page: the Options' **Cheats** button (or **C**), or Display & Graphics > Cheats. The port's own,
-not the original's:
+**Cheats** - the Options' last pages (from the first: L, or the left arrow). The port's own, not the original's:
 
 - **Field Speed** - walking the field 2 to 5 times as fast; its scenes, talk and menus stay as they are.
 - **Battle Speed** - the battles 2 to 5 times as fast.
@@ -244,7 +248,7 @@ They are saved with the settings.
 
 ## Languages and fan translations
 
-**Menu Language** sets the language of CR2-U's own text - Display & Graphics, Cheats, the first start's setup, the Vita
+**Menu Language** sets the language of CR2-U's own text - its settings, the first start's setup, the Vita
 save import - in English, German, Spanish, French, Japanese, Korean, Russian and Chinese (Simplified and Traditional).
 Auto (the default) follows the game's Language.
 
@@ -290,7 +294,7 @@ Exported textures and models are made from the game's art: keep them, and anythi
 
 CR2-U's save is `save1.txt`, with the continue data in `cont.txt`, in the [user folder](#where-things-are-stored).
 
-**Vita saves:** on the title screen, open Options, then Display & Graphics, and choose **Import Vita Saves** (or press
+**Vita saves:** on the title screen, open Options, then its Game page, and choose **Import Vita Saves** (or press
 **I** in the options). Pick the folder of your decrypted saves. Existing saves are backed up first. Details:
 [docs/VITA_SAVES.md](docs/VITA_SAVES.md). The game's own save format can also be read and written: `--game-save game.dat`,
 `cr2tool save-import` / `save-export`.
@@ -332,7 +336,7 @@ start's setup without a window, printing `progress` lines, with the exit code 0 
 
 - **"No copy found":** the port lists every place it looked. Check the folder names above, or give the copy with `--data`.
 - **Vulkan won't start:** the port falls back to OpenGL by itself; `--renderer opengl` forces it.
-- **Menus or pictures look wrong with HD textures:** try with HD Textures off (Display & Graphics, or `--no-hd-textures`).
+- **Menus or pictures look wrong with HD textures:** try with HD Textures off (Options > Graphics, or `--no-hd-textures`).
   The log names any replacement it skipped.
 - **Android, updating from an older version:** releases before v0.5.0 were each signed with a different key. Uninstall the
   old version once first. This deletes the game files and saves you copied in, so keep a copy of them. From v0.5.0 on,

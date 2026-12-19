@@ -465,7 +465,7 @@ msgstr "Ya copiado..."
 msgid "An archive..."
 msgstr "Archivo comprimido..."
 
-#: src/viewer/setup.cpp src/viewer/viewer_gfx.cpp
+#: src/viewer/setup.cpp
 msgid "Back"
 msgstr "Atrás"
 
@@ -795,12 +795,8 @@ msgid "Every cheat off, the field and the battles at their own speed"
 msgstr "Desactiva todos los trucos; exploración y combates a velocidad normal"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Back to the options"
-msgstr "Volver a las opciones"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Back to the settings"
-msgstr "Volver a los ajustes"
+msgid "The story's text and voices, the game's own menus"
+msgstr "Los textos y las voces de la historia, los menús del juego"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Auto ({0})"
@@ -866,6 +862,10 @@ msgstr ""
 "Evitar: los menús y el texto se apartan de la muesca o el orificio de la cámara (la imagen llena la pantalla de todos modos)"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Hold the current landscape direction and restore it on restart"
+msgstr "Mantener la orientación horizontal actual y restaurarla al reiniciar"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "VSync"
 msgstr "VSync"
 
@@ -902,6 +902,14 @@ msgstr ""
 "Vulkan: los escalados, MSAA y la vía más rápida; OpenGL donde Vulkan no arranca"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Quality"
+msgstr "Calidad"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The game's own graphics quality"
+msgstr "La calidad gráfica propia del juego"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "{0} (n/a)"
 msgstr "{0} (no disp.)"
 
@@ -918,10 +926,6 @@ msgstr ""
 #: src/viewer/viewer_gfx.cpp
 msgid "Native AA"
 msgstr "AA nativo"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Quality"
-msgstr "Calidad"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Balanced"
@@ -1044,12 +1048,8 @@ msgid "The models as the game built them"
 msgstr "Los modelos tal y como los hizo el juego"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Lock Orientation"
-msgstr "Bloquear orientación"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Hold the current landscape direction and restore it on restart"
-msgstr "Mantener la orientación horizontal actual y restaurarla al reiniciar"
+msgid "The volume"
+msgstr "El volumen"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
@@ -1078,16 +1078,6 @@ msgstr ""
 "Importa tus partidas de Vita descifradas (docs/VITA_SAVES.md), o pulsa I en las opciones"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Cheats"
-msgstr "Trucos"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"The port's own cheats: Field and Battle Speed, infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr ""
-"Los trucos propios del port: velocidad al explorar y de combate, HP / MP infinitos, muerte de un golpe, medidores llenos, multiplicadores de EXP y SP..."
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Defaults"
 msgstr "Valores predeterminados"
 
@@ -1104,3 +1094,23 @@ msgstr "Salir del juego"
 #: src/viewer/viewer_gfx.cpp
 msgid "Close CR2-U. What you haven't saved is lost."
 msgstr "Cierra CR2-U. Lo que no hayas guardado se perderá."
+
+#: src/viewer/viewer_gfx.cpp
+msgid "OK"
+msgstr "Aceptar"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Graphics"
+msgstr "Gráficos"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Sound"
+msgstr "Sonido"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Game"
+msgstr "Juego"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Cheats"
+msgstr "Trucos"

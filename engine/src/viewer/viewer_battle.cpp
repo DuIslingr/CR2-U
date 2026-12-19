@@ -556,7 +556,7 @@ bool Viewer::listShown() const {
     const bool battleList = battleMode && choosing &&
                             (commandInput.menu() == CI::Menu::Items || commandInput.menu() == CI::Menu::Advent ||
                              commandInput.menu() == CI::Menu::Awake || commandInput.menu() == CI::Menu::Sopia);
-    return battleList || manualStage == 1 || settingsOpen || (campOpen && campList != 0) || library.stage == 1;
+    return battleList || manualStage == 1 || settingsOpen() || (campOpen && campList != 0) || library.stage == 1;
 }
 bool Viewer::inMenu() const {
     return campOpen || (battleMode && choosing) || shop.stage || world.stage || pub.stage || library.stage == 1 || party.stage;
@@ -654,14 +654,13 @@ void Viewer::inputToken(const std::string& t) {
     // quality's arrows)
     static const std::pair<const char*, int> kOptionTaps[] = {{"title", 3101}, {"manual", 3102}, {"quality-", 3103}, {"quality+", 3104},
                                                               {"language-", 3105}, {"language+", 3106}, {"yes", 3201}, {"no", 3202},
-                                                              {"graphics", 3110}, {"cheats", 3115}};
+                                                              {"graphics", 3110}};
     for (const auto& [n, id] : kOptionTaps)
         if (t == n && (id == 3201 || id == 3202 ? optionsAsk : optionsOpen || optionsAsk)) { // (Yes / No: only to a question asked - Yes alone went to the title)
             optionTap(id);
             SDL_Log("input %s", t.c_str());
             return;
         }
-    if (t == "back" && settingsOpen) closeSettings(), ok = true;
     else if (t == "back" && manualStage == 1) closeManual(), ok = true;
     else if (t == "pick" && manualStage == 1) playManual(manualCursor), ok = true; // (the manual's row in focus)
     else if (t == "back" && optionsOpen) optionsBack(), ok = true;
@@ -736,6 +735,7 @@ void Viewer::chooseNow(int idOrFighter) {
     else if (commandInput.menu() == cr2::CommandInput::Menu::Items) commandInput.pickItem(idOrFighter);
     else if (commandInput.menu() == cr2::CommandInput::Menu::First && idOrFighter == cr2::CommandInput::Options) {
         optionsOpen = true, optionsStart = uiClock; // (BtlCommand::StepOption: the window, the HUD gone)
+        openSettings(); // (their first page)
         // (OptionMenu::PartsUpdate: the first time, title.nut's Tutorial_Option - flag 84)
         if (!game.flag(84)) optionsOpen = false, playTutorial("Tutorial_Option", 0, false);
         return;
@@ -898,7 +898,7 @@ void Viewer::battleClick(float fx, float fy) {
     }
     if (!choosing) return;
     if (battleScriptRunning()) return tap(); // (a tutorial's talk over the commands: its page first)
-    if (!optionsOpen && !optionsAsk && !settingsOpen && manualStage == 0 && battleMenuHeld()) return; // (closing, or not in yet: +0x1c)
+    if (!optionsOpen && !optionsAsk && !settingsOpen() && manualStage == 0 && battleMenuHeld()) return; // (closing, or not in yet: +0x1c)
     if (noPickTapped(fx, fy)) return;
     if (manualStage == 2) { // (a tap: the tutorial's page)
         if (manualEvents) manualEvents->advance();
@@ -3938,7 +3938,7 @@ void Viewer::drawBattleHudMain(int w, int h) {
         return;
     }
     if (choosing && manualStage == 2) return; // (the tutorial's picture and window alone)
-    if (choosing && settingsOpen) {
+    if (choosing && settingsOpen()) {
         drawSettings(view, w, h);
         return;
     }

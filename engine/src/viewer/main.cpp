@@ -691,7 +691,7 @@ int fieldRestoreSelfTest() {
 }
 
 std::shared_ptr<vitaimport::Session::Choice> dirtySessionUiForTest(Viewer& v) {
-    v.campOpen = v.mapOpen = v.settingsOpen = v.optionsOpen = v.optionsAsk = true;
+    v.campOpen = v.mapOpen = v.optionsOpen = v.optionsAsk = true;
     v.saveStage = 1, v.manualStage = 2;
     v.world.stage = v.shop.stage = v.party.stage = v.library.stage = v.pub.stage = 1;
     v.credits.stage = 1;
@@ -717,7 +717,7 @@ int checkSessionUiForTest(Viewer& v, const std::shared_ptr<vitaimport::Session::
     auto check = [&](bool ok, const char* what) {
         if (!ok) { ++problems; std::printf("session UI FAILED: %s\n", what); }
     };
-    check(!v.campOpen && !v.mapOpen && !v.settingsOpen && !v.optionsOpen && !v.optionsAsk &&
+    check(!v.campOpen && !v.mapOpen && !v.settingsOpen() && !v.optionsOpen && !v.optionsAsk &&
           v.saveStage == 0 && v.manualStage == 0 && !v.world.stage && !v.shop.stage && !v.party.stage &&
           !v.library.stage && !v.pub.stage && !v.credits.stage && !v.paused && !v.fieldTabOpen,
           "old menus and pause cannot block a new title/session");
@@ -782,22 +782,22 @@ int newSessionSelfTest() {
         Viewer::battleWayOut(false, true, false, false, true) != 0 || Viewer::battleWayOut(true, false, false, false, false) != 0) {
         ++problems; std::puts("new session FAILED: a battle of the story's way out went to the title");
     }
-    if (!SDL_getenv("CR_UI_LANG")) { // Menu Language (platform/ui_text): first; Auto follows the game's language, a step names English, then a catalog
+    if (!SDL_getenv("CR_UI_LANG")) { // Menu Language (platform/ui_text): the Game section's second, after the game's Language; Auto follows the game's language, a step names English, then a catalog
         Viewer v;
         v.optionLanguage = 1;
         v.applyUiLanguage();
-        std::vector<Viewer::SettingRow> rows = v.settingRows();
-        bool ok = !rows.empty() && rows[0].label == "Menu Language" && rows[0].value == "Auto (English)";
+        std::vector<Viewer::SettingRow> rows = v.sectionRows(Viewer::kGameSection);
+        bool ok = rows.size() > 1 && rows[1].label == "Menu Language" && rows[1].value == "Auto (English)";
         v.optionLanguage = 3; // (German)
         v.applyUiLanguage();
-        ok = ok && uitext::language() == "de" && v.settingRows()[0].label != "Menu Language";
-        rows = v.settingRows();
-        rows[0].change(1);
+        ok = ok && uitext::language() == "de" && v.sectionRows(Viewer::kGameSection)[1].label != "Menu Language";
+        rows = v.sectionRows(Viewer::kGameSection);
+        rows[1].change(1);
         ok = ok && v.settings.uiLang == "en" && uitext::language() == "en";
-        rows = v.settingRows();
-        rows[0].change(1);
+        rows = v.sectionRows(Viewer::kGameSection);
+        rows[1].change(1);
         ok = ok && v.settings.uiLang != "en" && v.settings.uiLang != "auto" && uitext::language() == v.settings.uiLang &&
-             v.settingRows()[0].label != "Menu Language";
+             v.sectionRows(Viewer::kGameSection)[1].label != "Menu Language";
         std::printf("menu language: %zu languages, Auto -> en -> %s: %s\n", uitext::languages().size(), v.settings.uiLang.c_str(), ok ? "ok" : "WRONG");
         if (!ok) { ++problems; std::puts("new session FAILED: the Menu Language row"); }
         uitext::setLanguage("en");
@@ -855,9 +855,13 @@ int newSessionSelfTest() {
         std::printf("display: F11 for the session: %s\n", ok ? "ok" : "WRONG");
         if (!ok) { ++problems; std::puts("new session FAILED: F11 changed the saved display"); }
         bool quit = false;
-        for (Viewer::SettingRow& r : v.settingRows())
-            if (r.label == "Quit Game") quit = true, r.change(1);
-        quit = quit && v.optionsReset == 3 && !v.settingsOpen && v.optionsCloseTarget == 1;
+        const std::vector<Viewer::SettingsPage> gamePages = v.settingsPages();
+        for (size_t p = 0; p < gamePages.size() && !quit; ++p) { // (the Game section's page with it)
+            v.settingsPage = int(p);
+            for (Viewer::SettingRow& r : v.settingRows())
+                if (gamePages[p].section == Viewer::kGameSection && r.label == "Quit Game") quit = true, r.change(1);
+        }
+        quit = quit && v.optionsReset == 3 && !v.settingsOpen() && v.optionsCloseTarget == 1;
         SDL_FlushEvent(SDL_EVENT_QUIT);
         v.optionTap(3201);
         SDL_PumpEvents();
@@ -865,20 +869,76 @@ int newSessionSelfTest() {
         SDL_FlushEvent(SDL_EVENT_QUIT);
         std::printf("quit game: asked, Yes quits: %s\n", quit ? "ok" : "WRONG");
         if (!quit) { ++problems; std::puts("new session FAILED: Quit Game"); }
-        // the Cheats: their own page from the options' button - Field and Battle Speed on it, not in the settings -, its Back the options
-        v.openCheats();
-        std::vector<Viewer::SettingRow> cheats = v.settingRows();
-        bool own = v.settingsOpen && v.settingsPage == 1 && cheats.size() > 2 && cheats[0].label == "Field Speed" && cheats[1].label == "Battle Speed";
-        v.closeSettings();
-        own = own && !v.settingsOpen && v.settingsPage == 0;
+        // The Options are CR2-U's pages (CR1-U's, CRO-U's) - the game's own page replaced -: five rows a page at most;
+        // Display, Graphics, Sound, Game, Cheats; the game's settings among them - the volumes the Sound section, the
+        // language the Game section's first row, Lock Orientation a phone's Display row -; the speeds on the Cheats only;
+        // R (PageDown) / Tab the next page, round from the last to the first, L (PageUp) the one before; the wheel, a
+        // swipe (menuScroll) on row by row over the pages, stopping at the ends; Back closes the Options from any page
+        v.campOpen = v.optionsOpen = true; // (over the camp's options, as on the field)
+        v.optionsCloseAt = -1;
         v.openSettings();
-        for (const Viewer::SettingRow& r : v.settingRows()) own = own && r.label != "Field Speed" && r.label != "Battle Speed";
-        v.settingsPage = 1; // (from the settings' Cheats row: Back to the settings)
-        v.closeSettings();
-        own = own && v.settingsOpen && v.settingsPage == 0;
-        v.closeSettings();
-        std::printf("cheats: their own page, the speeds on it: %s\n", own ? "ok" : "WRONG");
-        if (!own) { ++problems; std::puts("new session FAILED: the Cheats page"); }
+        const std::vector<Viewer::SettingsPage> pages = v.settingsPages();
+        bool own = pages.size() >= 5 && pages.front().section == Viewer::kDisplaySection && pages.back().section == Viewer::kCheatsSection;
+        own = own && v.settingsOpen() && v.settingsPage == 0;
+        int speeds = 0, volumes = 0, locks = 0;
+        for (size_t p = 0; p < pages.size(); ++p) {
+            own = own && v.settingsOpen() && v.settingsPage == int(p) && v.settingRows().size() <= size_t(Viewer::kSettingsRowsPerPage);
+            const std::vector<Viewer::SettingRow> rows = v.settingRows();
+            if (pages[p].section == Viewer::kGameSection && pages[p].first == 0)
+                own = own && !rows.empty() && rows[0].help == "The story's text and voices, the game's own menus"; // (Language - the game's name for it; known by its help: no game here)
+            for (const Viewer::SettingRow& r : rows) {
+                const bool speed = r.label == "Field Speed" || r.label == "Battle Speed";
+                const bool volume = r.help == "The volume"; // (BGM, Sound Effects, Voiceovers)
+                const bool lock = r.help == "Hold the current landscape direction and restore it on restart";
+                speeds += speed, volumes += volume, locks += lock;
+                own = own && (!speed || pages[p].section == Viewer::kCheatsSection) && (!volume || pages[p].section == Viewer::kSoundSection) &&
+                      (!lock || pages[p].section == Viewer::kDisplaySection) && r.label != "Cheats";
+            }
+            v.settingsCursor = 1;
+            v.gameKey(p % 2 ? SDLK_TAB : SDLK_PAGEDOWN); // (as a key comes: through gameKey - not the list's four rows on)
+            own = own && v.settingsCursor == 0;
+        }
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+        own = own && locks == 1;
+#else
+        own = own && locks == 0; // (Lock Orientation: a phone's)
+#endif
+        own = own && speeds == 2 && volumes == 3 && v.settingsOpen() && v.settingsPage == 0; // (past the last: the first again)
+        v.gameKey(SDLK_PAGEUP);
+        own = own && v.settingsOpen() && v.settingsPage == int(pages.size()) - 1;
+        v.settingsTapped(6512);
+        own = own && v.settingsPage == 0;
+        v.settingsTapped(6511);
+        own = own && v.settingsPage == int(pages.size()) - 1;
+        // a volume: 5 down, back up (the Sound section's first row, BGM)
+        for (size_t p = 0; p < pages.size(); ++p)
+            if (pages[p].section == Viewer::kSoundSection && pages[p].first == 0) v.settingsPage = int(p);
+        const int bgm = v.optionVolume[0];
+        v.settingsCursor = 0;
+        v.gameKey(SDLK_LEFT);
+        own = own && v.optionVolume[0] == std::max(bgm - 5, 0);
+        v.optionVolume[0] = bgm, v.volumeSet(0);
+        // the wheel, a swipe: row by row, from a page's last row the next page's first and back, stopping at the first
+        // page's first row and the last page's last
+        v.openSettings();
+        const int firstRows = int(v.settingRows().size());
+        v.settingsCursor = firstRows - 1;
+        v.menuScroll(1);
+        own = own && v.settingsPage == 1 && v.settingsCursor == 0;
+        v.menuScroll(-1);
+        own = own && v.settingsPage == 0 && v.settingsCursor == firstRows - 1;
+        v.menuScroll(-100);
+        own = own && v.settingsOpen() && v.settingsPage == 0 && v.settingsCursor == 0;
+        v.menuScroll(100);
+        own = own && v.settingsOpen() && v.settingsPage == int(pages.size()) - 1 && v.settingsCursor == int(v.settingRows().size()) - 1;
+        v.gameKey(SDLK_BACKSPACE);
+        own = own && v.optionsCloseAt >= 0; // (Back: the Options closing)
+        const int closingPage = v.settingsPage;
+        v.gameKey(SDLK_PAGEDOWN);
+        own = own && v.settingsPage == closingPage; // (nothing while they close)
+        v.campOpen = v.optionsOpen = false, v.optionsCloseAt = -1;
+        std::printf("settings: the Options' pages, the game's settings among them: %s\n", own ? "ok" : "WRONG");
+        if (!own) { ++problems; std::puts("new session FAILED: the Options' pages"); }
         // Esc's quit question (CR1-U #17 / CRO-U #31): No in focus - Return answers No and nothing quits; Up then Return quits
         SDL_FlushEvent(SDL_EVENT_QUIT);
         v.quitAskAt = v.uiClock, v.askWas = 50, v.askFocus = 1;
@@ -1794,10 +1854,16 @@ int main(int argc, char** argv) {
         if (tapAfter) v.tap(); // (--tap: then a tap, before --run)
         if (const char* row = SDL_getenv("CR2_CAPTURE_SETTINGS")) { // (tests: as below, before --run)
             v.optionsOpen = true, v.campOpen = !v.battleMode;
-            if (row[0] != 'o' && row[0] != 'q') v.openSettings(); // ("o": the game's Options themselves; "q": Quit Game's question)
+            if (row[0] != 'q') v.openSettings(); // ("q": Quit Game's question)
             if (row[0] == 'q' && !v.optionsAsk) v.optionsAsk = true, v.optionsReset = 3, v.optionsAskStart = v.uiClock;
             if (row[0] == 'q') v.optionsOpen = false;
-            if (row[0] == 'c') v.settingsPage = 1, ++row; // ("c<row>": the Cheats page's)
+            if (row[0] >= '0' && row[0] <= '9' && row[1] == ':') v.settingsPage = row[0] - '0', row += 2; // ("<page>:<row>": that page's - 0 the first)
+            else if (const char* pg = std::strchr("dgsmc", row[0]); pg && row[0]) { // ("d|g|s|m|c<row>": the Display, Graphics, Sound, Game, Cheats section's first page)
+                const std::vector<Viewer::SettingsPage> pages = v.settingsPages();
+                for (size_t i = pages.size(); i-- > 0;)
+                    if (pages[i].section == int(pg - "dgsmc")) v.settingsPage = int(i);
+                ++row;
+            }
             v.settingsCursor = std::atoi(row);
         }
         if (SDL_getenv("CR2_CAPTURE_QUIT")) v.openQuitAsk(); // (tests: Esc's quit question, over the field or the title)
@@ -1930,12 +1996,18 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        if (const char* row = SDL_getenv("CR2_CAPTURE_SETTINGS"); row && !v.settingsOpen) { // (tests: the Display & Graphics list over the camp's options, that row in focus)
+        if (const char* row = SDL_getenv("CR2_CAPTURE_SETTINGS"); row && !v.settingsOpen()) { // (tests: the Display & Graphics list over the camp's options, that row in focus)
             v.optionsOpen = true, v.campOpen = !v.battleMode;
-            if (row[0] != 'o' && row[0] != 'q') v.openSettings(); // ("o": the game's Options themselves; "q": Quit Game's question)
+            if (row[0] != 'q') v.openSettings(); // ("q": Quit Game's question)
             if (row[0] == 'q' && !v.optionsAsk) v.optionsAsk = true, v.optionsReset = 3, v.optionsAskStart = v.uiClock;
             if (row[0] == 'q') v.optionsOpen = false;
-            if (row[0] == 'c') v.settingsPage = 1, ++row; // ("c<row>": the Cheats page's)
+            if (row[0] >= '0' && row[0] <= '9' && row[1] == ':') v.settingsPage = row[0] - '0', row += 2; // ("<page>:<row>": that page's - 0 the first)
+            else if (const char* pg = std::strchr("dgsmc", row[0]); pg && row[0]) { // ("d|g|s|m|c<row>": the Display, Graphics, Sound, Game, Cheats section's first page)
+                const std::vector<Viewer::SettingsPage> pages = v.settingsPages();
+                for (size_t i = pages.size(); i-- > 0;)
+                    if (pages[i].section == int(pg - "dgsmc")) v.settingsPage = int(i);
+                ++row;
+            }
             v.settingsCursor = std::atoi(row);
         }
         if (SDL_getenv("CR2_CAPTURE_QUIT")) v.openQuitAsk(); // (tests: Esc's quit question, over the field or the title)
@@ -2247,7 +2319,7 @@ int main(int argc, char** argv) {
                     int ww = 1, wh = 1;
                     SDL_GetWindowSize(win, &ww, &wh);
                     v.scrollScenarios(-e.motion.yrel / float(std::max(wh, 1)) * 0.64f);
-                } else if (e.type == SDL_EVENT_MOUSE_WHEEL && v.settingsOpen) { // (the settings' list: a row up / down)
+                } else if (e.type == SDL_EVENT_MOUSE_WHEEL && v.settingsOpen()) { // (the settings' list: a row up / down)
                     if (e.wheel.y != 0) v.settingsKey(e.wheel.y > 0 ? SDLK_UP : SDLK_DOWN);
                 } else if (e.type == SDL_EVENT_MOUSE_WHEEL && v.campOpen && v.campLink == 201) {
                     v.scrollScenarios(e.wheel.y > 0 ? -0.1f : 0.1f);

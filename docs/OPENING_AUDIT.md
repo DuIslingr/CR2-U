@@ -54,7 +54,7 @@ port's `EventRuntime::update` is one of those: the scene, the script, the typing
 | A fade out (`Cr3FadeOut` -> `InterfaceMain::SetFadeOut` -> the fade window's vtable +0x1c, `FadeWindowMenu::InterfaceOpenAnimeSet`: animator 1 from 0) | its first step in the update after the call (`InterfaceMain::Update` runs before the scripts), then one a update, speed 10 / frames over the fade figure's half | stepped in the update of the call | the first step the update after |
 | A fade in (`Cr3FadeIn` -> `SetFadeIn` -> vtable +0x20, `InterfaceCloseAnimeSet`: animator 2 from 0.5, `+0x18 = 3`) | `FadeWindowMenu::Update` counts the hold down three updates before any step: the screen starts clearing at the fourth update after the call; `Cr3Fade`'s own count (a vista's end waits for it) runs from the call | stepped at once | held four updates (`EventFade::hold`), then stepped |
 | `CameraMove(from, to)` / `LightMove` (`EvtUtilVistaCameraMove`: the end (to + 1) / 20 s; `VistaMain::Update`: the time + 0.05 first, posed only while under the end, stopped without posing) | posed at frames from + 1 .. to, resting on `to` | rested on to + 1 | rests on `to` |
-| `ChangeAnimatorBlend(model, motion, loop, x)` (`Cr3EvtSceneChangeAnimatorBlend` passes x through to `EvtModel::SetEventAnimDirect` -> `EvtMotionManager::SetMotion`, which counts x / 0.05 updates; `ChangeAnimator` passes -1.0: none) | x is seconds (`ModelAnim`'s table: 3, 8 and 10 s for the idle motions e001 .. e007, e500 .. e506); the weight is 0 the update after, then k / frames | x taken as frames (x / 20 s) | seconds, the weight an update behind |
+| `ChangeAnimatorBlend(model, motion, loop, x)` (`Cr3EvtSceneChangeAnimatorBlend` passes x through to `EvtModel::SetEventAnimDirect`, which hands `EvtMotionManager::SetMotion` x * 0.05 (asm 0x3a1fe8); `SetMotion` counts that / 0.05 updates, truncated; `ChangeAnimator` passes -1.0: none) | x is updates (`ModelAnim`'s table: 3, 8 and 10 - 0.15, 0.4 and 0.5 s); the weight is 0 the update after, then k / x | x taken as seconds (round 116; before that, frames) | updates, the weight an update behind |
 | A page's last tap (`EvtWindow::UpdatePage`: `NextBlock`; the next update's `UpdatePage` sees the page's end, `EvtWindow::Update` -> `EvtWindowMessage::SkipMessage`; the script's `CheckMessage` runs before the windows) | the script goes on two updates after the tap, the text shown till then | at once | two updates after, the text shown |
 | A tap stop's taps (`UpdatePage`: its timer from the block's start - `EvtWindowPage::NextBlock` - must pass 0.15 s; 0 when skipping) | a tap within 150 ms of the block's start is ignored | taken | ignored (`EventRuntime::advance(tap)`; buttons held and pages turning by themselves wait for nothing) |
 | An event's pop point or area change (`FldUtilSetPopPoint` reserves a dungeon change as `ReserveChangeDungeon` does; `BranchAfterEvent` sends it to step 0x10: the fade waited for, 0x11 counts three updates, 0x12 `ChangeAreaExecute` - one call - and `CallEvent` the area's entry, run by `EventExecute` the update after) | the new area's entry script starts eight updates after the event's last (the prologue's `ppJump('d0104_p1')` after battle 221) | at once | held eight (`--play`) |
@@ -2239,8 +2239,8 @@ loop units).
 
 Checked against `EvtMotionManager`, `FldMotionManager`, `FldSprint` / `FldHighJump` and the touch
 actions' starts; fixed:
-- A vista model's blend (`ChangeAnimatorBlend`, the scripts' ModelAnim idles e001 .. e007, e500 ..
-  e506 over 3, 8 or 10 s): `EvtMotionManager::Update` steps only the new animator (+0x28) while the
+- A vista model's blend (`ChangeAnimatorBlend`, the scripts' ModelAnim motions over 3, 8 or 10
+  updates - read as seconds here, corrected in round 116): `EvtMotionManager::Update` steps only the new animator (+0x28) while the
   blend runs (+0x1c), so the motion going out holds the pose it had at the call (asm 0x3a2f98). The
   port kept it playing; it now holds.
 - `EvtMotionManager::SetMotion` blends only from a motion it already holds (+0x24, 0 from `Init`;
@@ -2344,7 +2344,8 @@ both at 1 HP, the talk plays and the battle is won.
 
 Checked against `EvtMotionManager::SetMotion` / `Update` and `EvtModel::Update`; fixed:
 - A plain `ChangeAnimator` while a `ChangeAnimatorBlend` counts (16 times over the 70 events played
-  headless, e.g. v001 e001 7.65 s into a 10 s blend, v101 e503 1.4 s into 5 s): the direct path binds
+  headless, e.g. v001 e001 7.65 s into a 10 s blend, v101 e503 1.4 s into 5 s - blends 20 times too
+  long, round 116; with the blends' real length it is rare): the direct path binds
   its motion in slot 1 and zeroes the count (+0x14) but leaves the blend's state (+4 100, +0x1c), so
   the next `Update` ends that blend there and then - the held motion (+0x24) set to the blend's
   target, now none, and slot 1 bound to it (asm 0x3a300c: r2 = +0x28 = 0). The model goes back to its
@@ -2389,6 +2390,24 @@ Checked against `BtlActionCtrl::Hit`, `CalcCommandAction` / `CalcDamage`, `ExecC
 
 Left: a partner stunned yet standing with state 33 makes the original queue the struck one's
 counter twice (`CheckCounter`'s second branch) - not copied.
+
+### Round 116: a vista blend's length (#12)
+
+Reported on Android (#12): in the opening's forest the characters slide before they run, and in
+the sacrifice scene they take a cross pose. Both came from one misreading, found by filming the
+scenes headless (`CR2_CAPTURE_EVERY` now works for `--play` too) with the scripts' calls traced:
+- `ChangeAnimatorBlend`'s last argument is a count of updates, not seconds:
+  `EvtModel::SetEventAnimDirect` (0x3a1fd8) multiplies it by 0.05 before `EvtMotionManager::SetMotion`
+  divides by 0.05 (+0x14, truncated). The call-by-call check of the opening (8ccf921) had skipped
+  the first step and made it seconds, so every cutscene
+  faded its motions in over 3, 8 or 10 s instead of 0.15, 0.4 or 0.5 s.
+- D01_01_0502: Orlando's run (`ChangeAnimatorBlend('c002', 'e003', true, 3)` with a 3 s
+  `SetMove`) crossed the forest mostly in his held idle pose - the slide. Now a full stride from the
+  first steps.
+- T01_01_2001: Marie's `ChangeAnimator('c003', 'e009')` a second after `ChangeAnimatorBlend(.., 4)`
+  fell inside the still-running blend (round 114's case), which puts the model back on its own
+  animation - the bind pose, arms straight out. With the 4-update blend long over it now plays e009;
+  the same at 3.98 s (e023 after e002's blend) and for the Nominator's arm.
 
 ## Original-code evidence
 

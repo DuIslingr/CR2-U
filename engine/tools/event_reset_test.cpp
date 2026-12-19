@@ -120,6 +120,26 @@ function yesnohide() { EvtWindow.HideYesNoButton(); }
         for (int k = 0; k < 21; ++k) events.update(&vm);
         check(events.yesNoClosing() < 0, "the closing is over after a second");
     }
+    // ChangeAnimatorBlend's value counts updates (EvtModel::SetEventAnimDirect: * 0.05, SetMotion: /
+    // 0.05), not seconds: a ChangeAnimator a second after a 4-update blend plays its own motion -
+    // read as seconds it fell inside the blend, the model back on its bind pose (#12's cross pose)
+    {
+        game::EventModel marie;
+        marie.name = marie.figure = "c003";
+        marie.visible = true;
+        events.scene().models().push_back(marie);
+        if (script(R"(
+function blend() { EvtScene.ChangeAnimator("c003", "e006", true); EvtScene.ChangeAnimatorBlend("c003", "e008", true, 4); }
+function direct() { EvtScene.ChangeAnimator("c003", "e009", true); }
+function idle() { EvtScene.ChangeAnimatorBlend("c003", "e001", true, 10); }
+)", "blend")) {
+            const game::EventModel* m = events.scene().model("c003");
+            check(m && m->animation == "c003e008" && m->blendSeconds > 0.199f && m->blendSeconds < 0.201f, "a 4-update blend lasts 0.2 s");
+            for (int k = 0; k < 20; ++k) events.update(&vm);
+            check(vm.call("direct") && m->animation == "c003e009" && !m->held, "a ChangeAnimator a second later plays its motion");
+            check(vm.call("idle") && m->blendSeconds > 0.499f && m->blendSeconds < 0.501f, "ModelAnim's 10: half a second");
+        }
+    }
     std::printf("scene reset: %d problems\n", problems);
     return problems ? 1 : 0;
 }

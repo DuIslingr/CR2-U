@@ -1787,6 +1787,7 @@ int main(int argc, char** argv) {
             v.settingsCursor = std::atoi(row);
         }
         if (SDL_getenv("CR2_CAPTURE_QUIT")) v.openQuitAsk(); // (tests: Esc's quit question, over the field or the title)
+        if (const char* pp = SDL_getenv("CR2_CAPTURE_PARTY")) std::sscanf(pp, "%d,%d", &v.game.party[0], &v.game.party[1]); // (tests: the party - "0,-1" Darwin alone)
         for (float t = 0; t < runSeconds; t += 1.0f / 60.0f) v.advance(1.0f / 60.0f, 0, 0, false), catchGlass(); // (--run: on after the walk)
         runSeconds = 0;
         SDL_Log("play: after %.2f s (+ %.2f s walking) %s, %d battles skipped", startTime, walkSeconds,
@@ -1924,6 +1925,7 @@ int main(int argc, char** argv) {
             v.settingsCursor = std::atoi(row);
         }
         if (SDL_getenv("CR2_CAPTURE_QUIT")) v.openQuitAsk(); // (tests: Esc's quit question, over the field or the title)
+        if (const char* pp = SDL_getenv("CR2_CAPTURE_PARTY")) std::sscanf(pp, "%d,%d", &v.game.party[0], &v.game.party[1]); // (tests: the party - "0,-1" Darwin alone)
         for (int k = 0; k < int(runSeconds * 60.0f + 0.5f); ++k) {
             v.time += 1.0f / 60.0f;
             v.advance(1.0f / 60.0f, walkX, walkY, true); // (the field on in --walk's direction)

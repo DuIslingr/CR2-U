@@ -442,7 +442,7 @@ msgstr ""
 msgid "An archive..."
 msgstr ""
 
-#: src/viewer/setup.cpp src/viewer/viewer_gfx.cpp
+#: src/viewer/setup.cpp
 msgid "Back"
 msgstr ""
 
@@ -635,6 +635,23 @@ msgid "Off"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr ""
 
@@ -722,11 +739,11 @@ msgid "All Off"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
+msgid "Every cheat off, the field and the battles at their own speed"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Back to the settings"
+msgid "The story's text and voices, the game's own menus"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
@@ -789,6 +806,10 @@ msgid ""
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Hold the current landscape direction and restore it on restart"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
 msgid "VSync"
 msgstr ""
 
@@ -823,6 +844,14 @@ msgid ""
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Quality"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The game's own graphics quality"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
 msgid "{0} (n/a)"
 msgstr ""
 
@@ -837,10 +866,6 @@ msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Native AA"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Quality"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
@@ -960,28 +985,7 @@ msgid "The models as the game built them"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Lock Orientation"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Hold the current landscape direction and restore it on restart"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
+msgid "The volume"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
@@ -1008,15 +1012,6 @@ msgid ""
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Cheats"
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr ""
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Defaults"
 msgstr ""
 
@@ -1031,4 +1026,24 @@ msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Close CR2-U. What you haven't saved is lost."
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "OK"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Graphics"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Sound"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Game"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Cheats"
 msgstr ""

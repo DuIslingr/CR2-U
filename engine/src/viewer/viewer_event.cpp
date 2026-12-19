@@ -156,18 +156,7 @@ bool Viewer::optionsKey(SDL_Keycode k) {
         else if (k == SDLK_BACKSPACE || k == SDLK_N) optionTap(3202);
         return true;
     }
-    if (optionsOpen) { // (the options: Backspace / Return back, Left / Right the focused bar; G / Tab
-                       // CR2-U's Display & Graphics)
-        if (optionsCloseAt >= 0) return true; // (closing: +0x1c 30)
-        if (k == SDLK_I) optionTap(3111);
-        else if (k == SDLK_G || k == SDLK_TAB) openSettings();
-        else if (k == SDLK_BACKSPACE || k == SDLK_RETURN || k == SDLK_KP_ENTER) optionsBack();
-        else if (k == SDLK_UP) optionFocus = (optionFocus + 2) % 3;
-        else if (k == SDLK_DOWN) optionFocus = (optionFocus + 1) % 3;
-        else if (k == SDLK_LEFT && optionFocus < 3) optionVolume[optionFocus] = std::max(optionVolume[optionFocus] - 5, 0), volumeSet(optionFocus);
-        else if (k == SDLK_RIGHT && optionFocus < 3) optionVolume[optionFocus] = std::min(optionVolume[optionFocus] + 5, 100), volumeSet(optionFocus);
-        return true;
-    }
+    if (optionsOpen) return true; // (the Options: their pages' - settingsKey -, nothing else while they close)
     return false;
 }
 // a volume set (OptionMenu::TouchSimpleRelease: the effects' bar let go - Cr3OptionData::SetSE -
@@ -185,6 +174,15 @@ bool Viewer::optionsTapped(const TapRect& r, float x) {
         else if (r.id == 3113 || r.id == 3114) saveImportAnswer(false);
         return true;
     }
+    if (settingsOpen() && optionsCloseAt < 0 && r.id >= 2000 && r.id < 2003) { // (a volume bar's slide area: its volume by the point across it)
+        const float a = std::min(r.x0, r.x1), b = std::max(r.x0, r.x1);
+        optionVolume[r.id - 2000] = std::clamp(int(std::lround((x - a) / std::max(b - a, 1e-4f) * 20.0f)) * 5, 0, 100);
+        optionFocus = r.id - 2000;
+        volumeSet(optionFocus);
+        for (int k = 0; k < int(settingRows().size()); ++k) // (its row in focus)
+            if (settingRows()[size_t(k)].bar == r.id - 2000) settingsCursor = k;
+        return true;
+    }
     if (settingsTapped(r.id)) return true;
     if (manualStage == 1) {
         if (manualCloseAt >= 0 || manualInTicks < 5) return true;
@@ -198,19 +196,7 @@ bool Viewer::optionsTapped(const TapRect& r, float x) {
         if (r.id == 3201 || r.id == 3202) optionTap(r.id);
         return true;
     }
-    if (optionsOpen) { // (Back; a bar's slide area: its volume by the point across it)
-        if (optionsCloseAt >= 0) return true; // (closing)
-        if (r.id == 100) optionsBack();
-        else if (r.id == 3110) openSettings();
-        else if ((r.id >= 3100 && r.id < 3300) || r.id == 4036 || r.id == 4037 || r.id == 4098 || r.id == 4099) optionTap(r.id);
-        else if (r.id >= 2000 && r.id < 2003) {
-            const float a = std::min(r.x0, r.x1), b = std::max(r.x0, r.x1);
-            optionVolume[r.id - 2000] = std::clamp(int(std::lround((x - a) / std::max(b - a, 1e-4f) * 20.0f)) * 5, 0, 100);
-            optionFocus = r.id - 2000;
-            volumeSet(optionFocus);
-        }
-        return true;
-    }
+    if (optionsOpen) return true; // (the Options: their pages' - settingsTapped -, nothing else while they close)
     return false;
 }
 
@@ -854,7 +840,7 @@ auto Viewer::saveInfo(const char* file) -> SaveInfo {
 // A title transition abandons menus and their callbacks; it never confirms them.
 // Keep game progress and preferences until the player chooses a save or new game.
 void Viewer::resetSessionUi() {
-    campOpen = mapOpen = settingsOpen = optionsOpen = optionsAsk = false;
+    campOpen = mapOpen = optionsOpen = optionsAsk = false;
     optionsCloseAt = -1;
     saveStage = manualStage = 0;
     saveFailed = false;
@@ -954,6 +940,7 @@ void Viewer::titleButton(int id) {
         } else if (id == 20) { // (Options: interface 0x3d)
             audio.playSe(0xb4, false);
             campOpen = true, optionsOpen = true, optionsStart = campStart = uiClock;
+            openSettings(); // (their first page)
             t.stage = 9;
         } else if (id == 24) { // (Scenarios: ScenarioFlowMenu, interface 0x73 - the save's progress, Cr3Util_Load_GameData)
             audio.playSe(0xb4, false);
@@ -1035,13 +1022,10 @@ void Viewer::titleToken(const std::string& tok) {
     static const std::pair<const char*, int> kButtons[] = {{"start", 8}, {"options", 20}, {"scenarios", 24}, {"new", 9}, {"load", 10}, {"back", 100}};
     if (titleMenu.stage == 3) titleMenu.tapped = true;
     else if (titleMenu.stage == 7 && (tok == "yes" || tok == "no")) titleAnswer(tok == "yes");
-    else if (titleMenu.stage == 9 && settingsOpen) { // (the Graphics list: as the camp's)
-        if (tok == "up" || tok == "down" || tok == "left" || tok == "right" || tok == "enter")
-            settingsKey(tok == "up" ? SDLK_UP : tok == "down" ? SDLK_DOWN : tok == "left" ? SDLK_LEFT : tok == "right" ? SDLK_RIGHT : SDLK_RETURN);
-        else if (tok == "back") closeSettings();
+    else if (titleMenu.stage == 9 && settingsOpen() && (tok == "up" || tok == "down" || tok == "left" || tok == "right" || tok == "enter")) { // (the Options' pages: as the camp's)
+        settingsKey(tok == "up" ? SDLK_UP : tok == "down" ? SDLK_DOWN : tok == "left" ? SDLK_LEFT : tok == "right" ? SDLK_RIGHT : SDLK_RETURN);
     } else if (titleMenu.stage == 9) {
-        static const std::pair<const char*, int> kOptionTaps[] = {{"import", 3111}, {"reset", 3101}, {"manual", 3102}, {"yes", 3201}, {"no", 3202},
-                                                                  {"graphics", 3110}};
+        static const std::pair<const char*, int> kOptionTaps[] = {{"import", 3111}, {"reset", 3101}, {"manual", 3102}, {"yes", 3201}, {"no", 3202}};
         for (const auto& [name, id] : kOptionTaps)
             if (tok == name && (optionsOpen || optionsAsk)) return optionTap(id); // (the options' Reset Data and its questions)
         if (tok == "back" && optionsOpen) optionsBack(); // (TitleOptionMenu's Back: its close)
@@ -1380,7 +1364,6 @@ void Viewer::optionTap(int id) {
     case 3111: if (titleOptions()) saveImport.begin("cr2", SDL_GetKeyboardFocus()); break;
     case 3112: saveImportAnswer(true); break;
     case 3113: case 3114: saveImportAnswer(false); break;
-    case 3110: openSettings(); break; // (CR2-U's Display & Graphics)
     case 4036: case 4037:
         settings.lockOrientation = id == 4036;
         mobile::orientation(window, settings.lockOrientation, settings.landscapeFlipped, settings.lockOrientation);
@@ -1577,98 +1560,9 @@ void Viewer::saveImportAnswer(bool yes) {
         startTitle();
     }
 }
+// The Options: CR2-U's pages (drawSettings - the game's own page replaced), Import Vita Saves' windows over them
 void Viewer::drawOptions(const Mat4& view, const Mat4& proj, int w, int h) {
-    tapRects.clear();
-    const float t = uiClock - optionsStart;
-    UiFig& title = uiFig("menu");
-    title.fig.place = cr2::Mat34();
-    poseUi(title, "menuopt_io", optionsPartTime(0.45f));
-    drawFigure(title.fig, view.data());
-    UiFig& seat = uiFig("seatopt_io");
-    seat.fig.place = cr2::Mat34();
-    poseUi(seat, "seatopt_io", optionsPartTime(0.2f));
-    drawFigure(seat.fig, view.data());
-    static const int kLabels[7] = {103, 104, 105, 102, 106, 108, 101};
-    float x, y;
-    for (int k = 0; k < 7; ++k) {
-        char jn[16];
-        std::snprintf(jn, sizeof jn, "typeM_L%02d", k + 1);
-        const int label = k == 5 && titleOptions() ? 107 : kLabels[k]; // (the title's: Reset Data)
-        if (uiJoint(seat, jn, x, y)) drawBorderedText(messageText("announcemenuname", label), 26, x, y, w, h, true); // (white on the parchment: an outline to read by)
-    }
-    for (const std::string& j : seat.joints) {
-        if (j.rfind("call_vlmBar_per", 0) == 0) {
-            const int k = std::atoi(j.c_str() + 15) - 13;
-            if (k < 0 || k > 2 || !uiJoint(seat, j, x, y)) continue;
-            UiFig& bar = uiFig("vlmbar_per");
-            bar.fig.place = cr2::Mat34();
-            bar.fig.place.m[3] = x, bar.fig.place.m[7] = y;
-            poseUi(bar, "vlmbar_per", float(optionVolume[k]) / 20.0f, false);
-            drawFigure(bar.fig, view.data());
-            float sx, sy, ex, ey;
-            if (uiJoint(bar, "slideAreaS01", sx, sy) && uiJoint(bar, "slideAreaE01", ex, ey)) tapRects.push_back({2000 + k, sx, sy, ex, ey});
-        } else if (j.rfind("call_circleBtn_fr", 0) == 0 && uiJoint(seat, j, x, y)) {
-            UiFig& c = uiFig("circlebtn_fr");
-            c.fig.place = cr2::Mat34();
-            c.fig.place.m[3] = x, c.fig.place.m[7] = y;
-            // (its frame its number - 36 On, 37 Off -; the language's, 99, by the language -
-            // UpdateLanguageButton: 0x534750's 41 Japanese, 42 English, ...)
-            const int n = std::atoi(j.c_str() + 17);
-            static const int kLanguageFrame[8] = {41, 42, 44, 45, 46, 47, 48, 40}; // (0x534728)
-            const bool fanButton = n == 99 && fanActive(); // (the fan translation's: frame 0, its name over it)
-            poseUi(c, "circlebtn_fr", float(fanButton ? 0 : n == 99 ? kLanguageFrame[std::clamp(optionLanguage, 0, 7)] : n == 98 ? 0 : n) / 20.0f); // (98, the quality's: frame 0, its text over it)
-            c.fig.tint[0] = c.fig.tint[1] = c.fig.tint[2] = (n == 36 || n == 37) && ((n == 36) != settings.lockOrientation) ? 0.45f : 1.0f;
-            drawFigure(c.fig, view.data());
-            c.fig.tint[0] = c.fig.tint[1] = c.fig.tint[2] = 1.0f;
-            float sx, sy, ex, ey;
-            if ((n == 36 || n == 37 || n == 98 || n == 99) && uiJoint(c, "tapAreaS01", sx, sy) && uiJoint(c, "tapAreaE01", ex, ey)) {
-                tapRects.push_back({4000 + n, sx, sy, ex, ey});
-                if (fanButton) drawBorderedText(fan.name, 26, (sx + ex) * 0.5f, (sy + ey) * 0.5f, w, h, false, 1.0f, std::abs(ex - sx) * 0.9f);
-            }
-        } else if (j.rfind("call_mainIcon_id", 0) == 0 && uiJoint(seat, j, x, y)) {
-            UiFig& ic = uiFig("mainicon_id");
-            ic.fig.place = cr2::Mat34();
-            ic.fig.place.m[3] = x, ic.fig.place.m[7] = y;
-            poseUi(ic, "mainicon_id", float(std::atoi(j.c_str() + 16)) / 20.0f);
-            drawFigure(ic.fig, view.data());
-        }
-    }
-    if (uiJoint(seat, "typeM_C01", x, y)) drawBorderedText(messageText("announcemenuname", 143 + optionQuality), 26, x, y, w, h); // (the quality: over its button)
-
-    for (int k = 1; k <= 6; ++k) { // (the seat's own tap areas)
-        char sa[16], ea[16];
-        std::snprintf(sa, sizeof sa, "tapAreaS%02d", k), std::snprintf(ea, sizeof ea, "tapAreaE%02d", k);
-        float sx, sy, ex, ey;
-        if (uiJoint(seat, sa, sx, sy) && uiJoint(seat, ea, ex, ey)) tapRects.push_back({3100 + k, sx, sy, ex, ey});
-    }
-    // CR2-U's own: Display & Graphics - one of the game's oval buttons (circleBtn_fr's frame 0, as the
-    // quality's) in the top band, before the quality's back arrow, at its height (G / Tab, or a tap)
-    for (const TapRect& q : std::vector<TapRect>(tapRects))
-        if (q.id == 3103) {
-            UiFig& c = uiFig("circlebtn_fr");
-            c.fig.place = cr2::Mat34();
-            poseUi(c, "circlebtn_fr", 0);
-            float sx, sy, ex, ey;
-            if (!uiJoint(c, "tapAreaS01", sx, sy) || !uiJoint(c, "tapAreaE01", ex, ey)) break;
-            const float bw = std::abs(ex - sx), cx = std::min(q.x0, q.x1) - 0.015f - bw * 0.5f, cy = (q.y0 + q.y1) * 0.5f;
-            const float ox = cx - (sx + ex) * 0.5f, oy = cy - (sy + ey) * 0.5f;
-            c.fig.place.m[3] = ox, c.fig.place.m[7] = oy;
-            poseUi(c, "circlebtn_fr", 0);
-            drawFigure(c.fig, view.data());
-            drawBorderedText("Graphics", 26, cx, cy, w, h, false, 1.0f, bw * 0.9f);
-            tapRects.push_back({3110, sx + ox, sy + oy, ex + ox, ey + oy});
-            // (Import Vita Saves: a row of the Graphics list at the title - the band below the volume
-            // bars is Lock Orientation's)
-
-            break;
-        }
-    UiFig& bk = uiFig("btlback");
-    bk.fig.place = cr2::Mat34();
-    poseUi(bk, "btlback_in", optionsPartTime(0.15f));
-    backLook(bk);
-    drawFigure(bk.fig, view.data());
-    float sx, sy, ex, ey;
-    if (uiJoint(bk, "tapAreaS01", sx, sy) && uiJoint(bk, "tapAreaE01", ex, ey)) tapRects.push_back({100, sx, sy, ex, ey});
+    drawSettings(view, w, h);
     if (saveImport.state == vitaimport::Session::Confirm || saveImport.state == vitaimport::Session::Result) {
         tapRects.clear();
         dev->clearDepth();
@@ -2071,7 +1965,7 @@ bool Viewer::askLit(bool no) const { return keysUsed && askFocus == (no ? 1 : 0)
 // turned to N (each screen's No); false - no question, or the key for the screen
 bool Viewer::askKey(SDL_Keycode& k) {
     noteAsk();
-    if (!askWas || optionsAsk || settingsOpen || saveImport.active()) return false;
+    if (!askWas || optionsAsk || settingsOpen() || saveImport.active()) return false;
     if (k == SDLK_UP || k == SDLK_DOWN) {
         askFocus ^= 1, keysUsed = true;
         audio.playSe(0xb3, false);
@@ -2082,7 +1976,7 @@ bool Viewer::askKey(SDL_Keycode& k) {
     return false;
 }
 bool Viewer::quitAskAllowed() const {
-    if (saveImport.active() || settingsOpen) return false;
+    if (saveImport.active() || settingsOpen()) return false;
     if (titleMenu.stage) return (titleMenu.stage == 3 || titleMenu.stage == 5) && !titleRunning(); // (waiting for the tap; its buttons)
     return fieldTabShown() && !fieldTabOpen; // (the field with nothing over it)
 }

@@ -4,7 +4,7 @@ Checked the CR1/Omega report against CR2's separate Squirrel/MVGL viewer and eve
 
 ## Changes
 
-- Items, Sopia, equipment, the manual and Display & Graphics accept vertical swipes and mouse-wheel scrolling. A swipe
+- Items, Sopia, equipment and the manual accept vertical swipes and mouse-wheel scrolling. A swipe
   changes the focused row without choosing it; a stationary touch chooses on release.
   Scrolling clamps at the ends, and a menu change cancels the gesture.
 - Story `Cr3Sound.PlayVoice` replaces previous dialogue speech. Advancing past a completed
@@ -16,7 +16,7 @@ Checked the CR1/Omega report against CR2's separate Squirrel/MVGL viewer and eve
 - Vita ATRAC9 decoding uses unsigned bit arithmetic and handles zero-width bit reversal.
   Both streamed music and decoded SXD clips receive a padded compressed superframe for the
   decoder's Huffman lookahead, with consumed-byte bounds checked against the actual frame.
-- The original Options screen's Lock Orientation On/Off buttons are wired to the same setting.
+- Lock Orientation is a row of the Options' Display page (the game's own page, which had it, is replaced by the pages).
 
 ## Verification
 

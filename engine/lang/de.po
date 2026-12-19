@@ -465,7 +465,7 @@ msgstr "Hineinkopiert..."
 msgid "An archive..."
 msgstr "Ein Archiv..."
 
-#: src/viewer/setup.cpp src/viewer/viewer_gfx.cpp
+#: src/viewer/setup.cpp
 msgid "Back"
 msgstr "Zurück"
 
@@ -680,6 +680,24 @@ msgid "Off"
 msgstr "Aus"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr "Lauftempo"
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr ""
+"Das Gehen auf dem Feld 2 bis 5 Mal so schnell – Szenen, Gespräche und Menüs wie sie sind"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr "Kampftempo"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr "Kämpfe 2- bis 5-mal so schnell"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr "Unendliche HP"
 
@@ -773,12 +791,12 @@ msgid "All Off"
 msgstr "Alle aus"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
-msgstr "Alle Cheats aus"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr "Alle Cheats aus, Lauf- und Kampftempo normal"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Back to the settings"
-msgstr "Zurück zu den Einstellungen"
+msgid "The story's text and voices, the game's own menus"
+msgstr "Texte und Stimmen der Geschichte, die Menüs des Spiels"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Auto ({0})"
@@ -844,6 +862,11 @@ msgstr ""
 "Vermeiden: Menüs und Text bleiben frei von der Kamerakerbe oder dem Kameraloch (das Bild füllt den Bildschirm so oder so)"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Hold the current landscape direction and restore it on restart"
+msgstr ""
+"Die aktuelle Querformat-Richtung halten und beim Neustart wiederherstellen"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "VSync"
 msgstr "VSync"
 
@@ -881,6 +904,14 @@ msgstr ""
 "Vulkan: die Hochskalierer, MSAA und der schnellere Weg; OpenGL, wo Vulkan nicht startet"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Quality"
+msgstr "Qualität"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The game's own graphics quality"
+msgstr "Die eigene Grafikqualität des Spiels"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "{0} (n/a)"
 msgstr "{0} (n. v.)"
 
@@ -897,10 +928,6 @@ msgstr ""
 #: src/viewer/viewer_gfx.cpp
 msgid "Native AA"
 msgstr "Natives AA"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Quality"
-msgstr "Qualität"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Balanced"
@@ -1023,31 +1050,8 @@ msgid "The models as the game built them"
 msgstr "Die Modelle, wie das Spiel sie gebaut hat"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Lock Orientation"
-msgstr "Ausrichtung sperren"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Hold the current landscape direction and restore it on restart"
-msgstr ""
-"Die aktuelle Querformat-Richtung halten und beim Neustart wiederherstellen"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr "Lauftempo"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr ""
-"Das Gehen auf dem Feld 2 bis 5 Mal so schnell – Szenen, Gespräche und Menüs wie sie sind"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr "Kampftempo"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr "Kämpfe 2- bis 5-mal so schnell"
+msgid "The volume"
+msgstr "Die Lautstärke"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
@@ -1076,16 +1080,6 @@ msgstr ""
 "Deine entschlüsselten Vita-Spielstände importieren (docs/VITA_SAVES.md) – oder in den Optionen I drücken"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Cheats"
-msgstr "Cheats"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr ""
-"Die eigenen Cheats des Ports: unendliche HP / MP, Sofort-K.O., volle Anzeigen, EXP- und SP-Multiplikatoren ..."
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Defaults"
 msgstr "Standardwerte"
 
@@ -1102,3 +1096,23 @@ msgstr "Spiel beenden"
 #: src/viewer/viewer_gfx.cpp
 msgid "Close CR2-U. What you haven't saved is lost."
 msgstr "Beendet CR2-U. Was du nicht gespeichert hast, geht verloren."
+
+#: src/viewer/viewer_gfx.cpp
+msgid "OK"
+msgstr "OK"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Graphics"
+msgstr "Grafik"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Sound"
+msgstr "Ton"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Game"
+msgstr "Spiel"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Cheats"
+msgstr "Cheats"

@@ -465,7 +465,7 @@ msgstr "Déjà copié..."
 msgid "An archive..."
 msgstr "Une archive..."
 
-#: src/viewer/setup.cpp src/viewer/viewer_gfx.cpp
+#: src/viewer/setup.cpp
 msgid "Back"
 msgstr "Retour"
 
@@ -680,6 +680,24 @@ msgid "Off"
 msgstr "Désactivé"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Field Speed"
+msgstr "Vitesse d'exploration"
+
+#: src/viewer/viewer_gfx.cpp
+msgid ""
+"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
+msgstr ""
+"Marcher sur le terrain 2 à 5 fois plus vite – ses scènes, dialogues et menus inchangés"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Battle Speed"
+msgstr "Vitesse des combats"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The battles 2 .. 5 times as fast"
+msgstr "Combats 2 à 5 fois plus rapides"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "Infinite HP"
 msgstr "HP infinis"
 
@@ -773,12 +791,13 @@ msgid "All Off"
 msgstr "Tout désactiver"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Every cheat off"
-msgstr "Désactive toutes les triches"
+msgid "Every cheat off, the field and the battles at their own speed"
+msgstr ""
+"Désactive toutes les triches ; exploration et combats à vitesse normale"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Back to the settings"
-msgstr "Retour aux réglages"
+msgid "The story's text and voices, the game's own menus"
+msgstr "Les textes et les voix de l'histoire, les menus du jeu"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Auto ({0})"
@@ -844,6 +863,10 @@ msgstr ""
 "Éviter : les menus et le texte à l'écart de l'encoche ou du trou de la caméra (l'image remplit l'écran dans tous les cas)"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Hold the current landscape direction and restore it on restart"
+msgstr "Garder l'orientation paysage actuelle et la rétablir au redémarrage"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "VSync"
 msgstr "VSync"
 
@@ -881,6 +904,14 @@ msgstr ""
 "Vulkan : les mises à l'échelle, le MSAA et la voie la plus rapide ; OpenGL là où Vulkan ne démarre pas"
 
 #: src/viewer/viewer_gfx.cpp
+msgid "Quality"
+msgstr "Qualité"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "The game's own graphics quality"
+msgstr "La qualité graphique du jeu lui-même"
+
+#: src/viewer/viewer_gfx.cpp
 msgid "{0} (n/a)"
 msgstr "{0} (indisp.)"
 
@@ -897,10 +928,6 @@ msgstr ""
 #: src/viewer/viewer_gfx.cpp
 msgid "Native AA"
 msgstr "AA natif"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Quality"
-msgstr "Qualité"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Balanced"
@@ -1026,30 +1053,8 @@ msgid "The models as the game built them"
 msgstr "Les modèles tels que le jeu les a construits"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Lock Orientation"
-msgstr "Verrouiller l'orientation"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Hold the current landscape direction and restore it on restart"
-msgstr "Garder l'orientation paysage actuelle et la rétablir au redémarrage"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Field Speed"
-msgstr "Vitesse d'exploration"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"
-msgstr ""
-"Marcher sur le terrain 2 à 5 fois plus vite – ses scènes, dialogues et menus inchangés"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "Battle Speed"
-msgstr "Vitesse des combats"
-
-#: src/viewer/viewer_gfx.cpp
-msgid "The battles 2 .. 5 times as fast"
-msgstr "Combats 2 à 5 fois plus rapides"
+msgid "The volume"
+msgstr "Le volume"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Swap ○ and ×"
@@ -1078,16 +1083,6 @@ msgstr ""
 "Importer vos sauvegardes Vita déchiffrées (docs/VITA_SAVES.md) – ou appuyez sur I dans les options"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Cheats"
-msgstr "Triches"
-
-#: src/viewer/viewer_gfx.cpp
-msgid ""
-"The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."
-msgstr ""
-"Les triches propres au portage : HP / MP infinis, mort en un coup, jauges pleines, multiplicateurs d'EXP et de SP..."
-
-#: src/viewer/viewer_gfx.cpp
 msgid "Defaults"
 msgstr "Valeurs par défaut"
 
@@ -1104,3 +1099,23 @@ msgstr "Quitter le jeu"
 #: src/viewer/viewer_gfx.cpp
 msgid "Close CR2-U. What you haven't saved is lost."
 msgstr "Ferme CR2-U. Ce que vous n'avez pas sauvegardé est perdu."
+
+#: src/viewer/viewer_gfx.cpp
+msgid "OK"
+msgstr "OK"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Graphics"
+msgstr "Graphismes"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Sound"
+msgstr "Son"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Game"
+msgstr "Jeu"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Cheats"
+msgstr "Triches"

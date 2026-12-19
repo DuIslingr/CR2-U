@@ -334,21 +334,26 @@ auto Viewer::cheatRows() -> std::vector<SettingRow> {
         };
     };
     auto x = [](int v) { return v > 1 ? std::to_string(v) + "x" : std::string(tr("Off")); };
-    rows.push_back({tr("Infinite HP"), onOff(c.hp), tr("The party's HP back to full after every blow: never felled"), true, flip(c.hp)});
-    rows.push_back({tr("Infinite MP"), onOff(c.mp), tr("The party's skills and sopia cost no MP; MP full between battles too"), true, flip(c.mp)});
-    rows.push_back({tr("One-Hit Kills"), onOff(c.oneHit), tr("A party blow that lands fells the monster (a miss is still a miss)"), true, flip(c.oneHit)});
+    Settings& s = settings;
+    rows.push_back({tr("Field Speed"), x(s.fieldSpeed), tr("Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"), true,
+                    [&s](int d) { s.fieldSpeed = (s.fieldSpeed - 1 + d + 5) % 5 + 1; }});
+    rows.push_back({tr("Battle Speed"), x(s.battleSpeed), tr("The battles 2 .. 5 times as fast"), true,
+                    [&s](int d) { s.battleSpeed = (s.battleSpeed - 1 + d + 5) % 5 + 1; }});
+    rows.push_back({tr("Infinite HP"), onOff(c.hp), tr("The party's HP back to full after every blow: never felled"), true, flip(c.hp)}); rows.back().toggle = true;
+    rows.push_back({tr("Infinite MP"), onOff(c.mp), tr("The party's skills and sopia cost no MP; MP full between battles too"), true, flip(c.mp)}); rows.back().toggle = true;
+    rows.push_back({tr("One-Hit Kills"), onOff(c.oneHit), tr("A party blow that lands fells the monster (a miss is still a miss)"), true, flip(c.oneHit)}); rows.back().toggle = true;
     rows.push_back({tr("Full Break Gauge"), onOff(c.fullBreak),
-                    tr("The break gauge always full: the party's turn break every turn (+100 power, half the damage taken)"), true, flip(c.fullBreak)});
+                    tr("The break gauge always full: the party's turn break every turn (+100 power, half the damage taken)"), true, flip(c.fullBreak)}); rows.back().toggle = true;
     rows.push_back({tr("Full Charge Gauge"), onOff(c.fullCharge), tr("The charge gauge always at 300: awakenings and advents whenever offered"), true,
-                    flip(c.fullCharge)});
+                    flip(c.fullCharge)}); rows.back().toggle = true;
     rows.push_back({tr("Always First Strike"), onOff(c.firstStrike), tr("The party strikes first in every random battle; never a monster assault"), true,
-                    flip(c.firstStrike)});
-    rows.push_back({tr("No Random Battles"), onOff(c.noBattles), tr("No encounters while walking; the story's battles still come"), true, flip(c.noBattles)});
+                    flip(c.firstStrike)}); rows.back().toggle = true;
+    rows.push_back({tr("No Random Battles"), onOff(c.noBattles), tr("No encounters while walking; the story's battles still come"), true, flip(c.noBattles)}); rows.back().toggle = true;
     rows.push_back({tr("EXP Multiplier"), x(c.exp), tr("The EXP the monsters give, this many times as much"), true, times(c.exp)});
     rows.push_back({tr("SP Multiplier"), x(c.sp), tr("The SP the sopia gain, this many times as much"), true, times(c.sp)});
-    rows.push_back({tr("Max Oz"), onOff(c.maxOz), tr("The Oz kept at 9,999,999 (turned off it stays where it is)"), true, flip(c.maxOz)});
-    rows.push_back({tr("All Off"), "", tr("Every cheat off"), true, [&c](int) { c = Settings::Cheats(); }});
-    rows.push_back({tr("Back"), "", tr("Back to the settings"), true, [this](int) { settingsPage = 0, settingsCursor = 0; }});
+    rows.push_back({tr("Max Oz"), onOff(c.maxOz), tr("The Oz kept at 9,999,999 (turned off it stays where it is)"), true, flip(c.maxOz)}); rows.back().toggle = true;
+    rows.push_back({tr("All Off"), "", tr("Every cheat off, the field and the battles at their own speed"), true,
+                    [&c, &s](int) { c = Settings::Cheats(), s.fieldSpeed = s.battleSpeed = 1; }});
     return rows;
 }
 void Viewer::applyFieldCheats() {
@@ -372,9 +377,25 @@ void Viewer::applyUiLanguage() {
     if (const char* forced = SDL_getenv("CR_UI_LANG"); forced && *forced) want = forced;
     if (want != uitext::language() && !uitext::setLanguage(want)) uitext::setLanguage("en");
 }
+// The page's rows: its section's, five from its first
 auto Viewer::settingRows() -> std::vector<SettingRow> {
     if (font.loaded()) uitext::setCoverage([this](const std::string& s) { return font.drawsAll(s); }, font.generation());
-    if (settingsPage == 1) return cheatRows();
+    const std::vector<SettingsPage> pages = settingsPages();
+    const SettingsPage page = pages[size_t(std::clamp(settingsPage, 0, int(pages.size()) - 1))];
+    std::vector<SettingRow> rows = sectionRows(page.section);
+    const int from = std::min(page.first, int(rows.size())), to = std::min(from + kSettingsRowsPerPage, int(rows.size()));
+    return std::vector<SettingRow>(std::make_move_iterator(rows.begin() + from), std::make_move_iterator(rows.begin() + to));
+}
+auto Viewer::settingsPages() -> std::vector<SettingsPage> {
+    std::vector<SettingsPage> pages;
+    for (int section = kDisplaySection; section <= kCheatsSection; ++section) {
+        const int n = int(sectionRows(section).size());
+        for (int first = 0; first < std::max(n, 1); first += kSettingsRowsPerPage) pages.push_back({section, first});
+    }
+    return pages;
+}
+auto Viewer::sectionRows(int section) -> std::vector<SettingRow> {
+    if (section == kCheatsSection) return cheatRows();
     Settings& s = settings;
     std::vector<SettingRow> rows;
     auto step = [](int& v, const std::vector<int>& values, int dir) {
@@ -384,6 +405,13 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
         v = values[size_t(((i < values.size() ? int(i) : 0) + dir + n) % n)];
     };
     auto onOff = [](bool b) { return std::string(b ? tr("On") : tr("Off")); };
+    std::vector<int> in; // (each row's section, as it was put in)
+    auto mark = [&](int section) { in.resize(rows.size(), section); }; // (the rows since the last mark: that section's)
+    // the game's own settings (OptionMenu's), with their own names: the text and voices' language, the quality, the
+    // volumes, Lock Orientation
+    auto gameName = [this](int id) { return messageText("announcemenuname", id); };
+    rows.push_back({gameName(102), fanActive() ? fan.name : uitext::languageName(uitext::codeForTextLanguage(optionLanguage)),
+                    tr("The story's text and voices, the game's own menus"), true, [this](int d) { optionTap(d < 0 ? 3105 : 3106); }});
     { // the port's own text: Auto (the game's language's), English, then each catalog's
         const std::vector<uitext::Language> langs = uitext::languages();
         const std::string shown = s.uiLang == "auto" ? trf("Auto ({0})", {uitext::languageName(uitext::language())}) : uitext::languageName(s.uiLang);
@@ -399,6 +427,7 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
                             applyUiLanguage();
                         }});
     }
+    mark(kGameSection);
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS) // (a phone's: the whole screen at its own size, always - applySettings)
     static const char* const kDisplay[] = {N_("Window"), N_("Fullscreen"), N_("Borderless")};
     rows.push_back({tr("Display"), tr(kDisplay[std::clamp(displayNow(), 0, 2)]), tr("A window, fullscreen at the display's own mode, or borderless over the desktop"),
@@ -418,8 +447,14 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
     rows.push_back({tr("Camera Cutout"), s.cutout ? tr("Ignore") : tr("Avoid"),
                     tr("Avoid: the menus and text kept clear of the camera's notch or punch hole (the picture fills the screen either way)"),
                     true, [&s](int) { s.cutout = !s.cutout; }});
+    rows.push_back({gameName(106), onOff(s.lockOrientation), // (Lock Orientation: a phone's)
+                    tr("Hold the current landscape direction and restore it on restart"), true, [this, &s](int) {
+                        s.lockOrientation = !s.lockOrientation;
+                        mobile::orientation(window, s.lockOrientation, s.landscapeFlipped, s.lockOrientation);
+                        orientationApplied = false;
+                    }}); rows.back().toggle = true;
 #endif
-    rows.push_back({tr("VSync"), onOff(s.vsync), tr("Each frame waits for the display's refresh: no tearing"), true, [&s](int) { s.vsync = !s.vsync; }});
+    rows.push_back({tr("VSync"), onOff(s.vsync), tr("Each frame waits for the display's refresh: no tearing"), true, [&s](int) { s.vsync = !s.vsync; }}); rows.back().toggle = true;
     rows.push_back({tr("Frame Rate"), s.fps ? std::to_string(s.fps) : std::string(tr("Unlimited")),
                     tr("Frames drawn a second at most; the game itself runs at 20 a second, shown moving between them"),
                     true, [&s, step](int d) { step(s.fps, {30, 60, 120, 144, 165, 240, 0}, d); }});
@@ -430,6 +465,9 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
         rows.push_back({tr("Renderer"), v, tr("Vulkan: the upscalers, MSAA and the faster path; OpenGL where Vulkan won't start"),
                         true, [&s](int) { s.renderer = 1 - s.renderer; }});
     }
+    mark(kDisplaySection);
+    rows.push_back({tr("Quality"), gameName(143 + optionQuality), tr("The game's own graphics quality"), true,
+                    [this](int d) { optionTap(d < 0 ? 3103 : 3104); }});
     const bool vk = dev && dev->offscreen(); // (the Vulkan device renders offscreen: the upscalers', MSAA's)
     static const char* const kUpscaler[] = {N_("Off"), "FSR 3.1", "DLSS", "MetalFX", "FSR 4"};
     {
@@ -485,7 +523,7 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
         rows.push_back({tr("HD Textures"), onOff(s.hdTextures),
                         have ? trf("Upscaled textures (waifu2x / Real-ESRGAN: tools/hd_textures.py) from {0}", {shortDir(hdDir)})
                              : trf("None in {0} yet: --export-textures, then tools/hd_textures.py", {shortDir(hdDir)}),
-                        true, [&s](int) { s.hdTextures = !s.hdTextures; }});
+                        true, [&s](int) { s.hdTextures = !s.hdTextures; }}); rows.back().toggle = true;
     }
     {
         SDL_PathInfo info;
@@ -493,7 +531,7 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
         rows.push_back({tr("HD Models"), onOff(s.hdModels),
                         have ? trf("Replacement models (glTF) from {0} - from the next scene on", {shortDir(modelsDir)})
                              : trf("None in {0} yet: --export-models, edit, save as models/hd/<figure>.glb", {shortDir(modelsDir)}),
-                        true, [&s](int) { s.hdModels = !s.hdModels; }});
+                        true, [&s](int) { s.hdModels = !s.hdModels; }}); rows.back().toggle = true;
     }
     {
         static const char* const kSmooth[] = {N_("Off"), "", N_("Smooth"), N_("Smoother")};
@@ -506,44 +544,44 @@ auto Viewer::settingRows() -> std::vector<SettingRow> {
                             s.smoothModels = kOrder[(i + (d < 0 ? 2 : 1)) % 3];
                         }});
     }
-    rows.push_back({tr("Lock Orientation"), onOff(s.lockOrientation),
-                    tr("Hold the current landscape direction and restore it on restart"), true, [this, &s](int) {
-                        s.lockOrientation = !s.lockOrientation;
-                        mobile::orientation(window, s.lockOrientation, s.landscapeFlipped, s.lockOrientation);
-                        orientationApplied = false;
-                    }});
-    auto speed = [](int x) { return x > 1 ? std::to_string(x) + "x" : std::string(tr("Off")); };
-    rows.push_back({tr("Field Speed"), speed(s.fieldSpeed), tr("Walking the field 2 .. 5 times as fast - its scenes, talk and menus as they are"), true,
-                    [&s](int d) { s.fieldSpeed = (s.fieldSpeed - 1 + d + 5) % 5 + 1; }});
-    rows.push_back({tr("Battle Speed"), speed(s.battleSpeed), tr("The battles 2 .. 5 times as fast"), true,
-                    [&s](int d) { s.battleSpeed = (s.battleSpeed - 1 + d + 5) % 5 + 1; }});
+    mark(kGraphicsSection);
+    for (int k = 0; k < 3; ++k) { // (BGM, Sound Effects, Voiceovers: the game's bars, 0 .. 100 in fives - Left / Right)
+        rows.push_back({gameName(103 + k), std::to_string(optionVolume[k]) + "%", tr("The volume"), true, [this, k](int d) {
+                            optionVolume[k] = std::clamp(optionVolume[k] + (d < 0 ? -5 : 5), 0, 100);
+                            volumeSet(k);
+                        }});
+        rows.back().bar = k;
+    }
+    mark(kSoundSection);
     rows.push_back({tr("Swap ○ and ×"), onOff(s.padSwap),
                     s.padSwap ? tr("A controller's × (the bottom button) confirms, ○ (the right one) goes back")
                               : tr("A controller's ○ (the right button) confirms, × (the bottom one) goes back - as on the Vita"),
-                    true, [&s](int) { s.padSwap = !s.padSwap; }});
+                    true, [&s](int) { s.padSwap = !s.padSwap; }}); rows.back().toggle = true;
     if (titleOptions()) // (the saves: only before a game is loaded - its confirmation over the options)
         rows.push_back({tr("Import Vita Saves"), "", tr("Import your decrypted Vita saves (docs/VITA_SAVES.md) - or press I in the options"), true,
-                        [this](int) { settingsOpen = false, optionTap(3111); }});
-    rows.push_back({tr("Cheats"), s.cheats.any() ? tr("On") : "",
-                    tr("The port's own cheats: infinite HP / MP, one-hit kills, the gauges full, EXP and SP multipliers ..."),
-                    true, [this](int) { settingsPage = 1, settingsCursor = 0; }});
+                        [this](int) { optionTap(3111); }});
     rows.push_back({tr("Defaults"), "", tr("Every setting here back to its default (the cheats and the menu language as they are)"), true, [this, &s](int) {
                         const Settings::Cheats keep = s.cheats;
+                        const int fieldSpeed = s.fieldSpeed, battleSpeed = s.battleSpeed; // (the Cheats page's)
                         const std::string lang = s.uiLang;
                         const bool fanText = s.fanText;
                         s = Settings();
                         s.cheats = keep, s.uiLang = lang, s.fanText = fanText, sessionDisplay = -1, sessionKind = 0;
+                        s.fieldSpeed = fieldSpeed, s.battleSpeed = battleSpeed;
                     }});
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
     // Quit Game (CRO-U #16, the desktop's: a phone's app is left as the system leaves it) - asked first, on the
     // game's own Yes / No window, the Options' "return to the title?"'s: the list and the options close, then it asks
     rows.push_back({tr("Quit Game"), "", tr("Close CR2-U. What you haven't saved is lost."), true, [this](int) {
-                        settingsOpen = false, settingsPage = 0;
                         optionsReset = 3;
                         optionsCloseAt = uiClock, optionsCloseFrom = uiClock - optionsStart, optionsCloseTicks = 0, optionsCloseTarget = 1;
                     }});
 #endif
-    return rows;
+    mark(kGameSection);
+    std::vector<SettingRow> out; // (the section's, in the order put in)
+    for (size_t i = 0; i < rows.size(); ++i)
+        if (in[i] == section) out.push_back(std::move(rows[i]));
+    return out;
 }
 void Viewer::settingChange(int row, int dir) {
     std::vector<SettingRow> rows = settingRows();
@@ -553,50 +591,310 @@ void Viewer::settingChange(int row, int dir) {
     saveSettings();
     const std::vector<SettingRow> now = settingRows();
     if (row < int(now.size())) // (a page changed: another list)
-        SDL_Log("%s: %s %s", settingsPage ? "cheats" : "settings", now[size_t(row)].label.c_str(), now[size_t(row)].value.c_str());
+        SDL_Log("%s: %s %s", settingsPages()[size_t(settingsPage)].section == kCheatsSection ? "cheats" : "settings", now[size_t(row)].label.c_str(), now[size_t(row)].value.c_str());
     audio.playSe(0xb4, false);
 }
-// (over the options, which stay open beneath: what waits for them closing waits on)
-void Viewer::openSettings() { settingsOpen = true, settingsStart = uiClock, settingsCursor = 0, settingsPage = 0; }
-void Viewer::closeSettings() {
-    if (settingsPage) { // (the Cheats: back to the settings first)
-        settingsPage = 0, settingsCursor = 0;
-        return;
-    }
-    settingsOpen = false, optionsStart = uiClock;
+void Viewer::openSettings() { settingsStart = uiClock, settingsCursor = 0, settingsPage = 0; }
+// another page - its first row in focus, SE 0xb7 as the game's own lists' switch (CampItemListMenu's category); round
+// from the last to the first
+void Viewer::settingsTurn(int dir) {
+    const int n = std::max(int(settingsPages().size()), 1);
+    settingsPage = ((settingsPage + dir) % n + n) % n, settingsCursor = 0;
+    audio.playSe(0xb7, false);
 }
+void Viewer::settingsScroll(int steps) {
+    const int pages = int(settingsPages().size());
+    const int page = settingsPage, cursor = settingsCursor;
+    for (int s = 0; s < std::abs(steps); ++s) {
+        const int n = int(settingRows().size());
+        if (steps > 0) {
+            if (settingsCursor + 1 < n) ++settingsCursor;
+            else if (settingsPage + 1 < pages) ++settingsPage, settingsCursor = 0;
+        } else {
+            if (settingsCursor > 0) --settingsCursor;
+            else if (settingsPage > 0) --settingsPage, settingsCursor = std::max(int(settingRows().size()) - 1, 0);
+        }
+    }
+    if (settingsPage != page) audio.playSe(0xb7, false);
+    else if (settingsCursor != cursor) audio.playSe(0xb3, false);
+}
+// The page as the game's Options draws its own (OptionMenu: menuOpt_io's title, seatOpt_io's parchment rows and its
+// bottom row - Title Screen / Reset Data, Manual): the row's name on its parchment (typeM_L01 ..), and right of it
+// - a value: the language's arrows (GEO_csrL / csrR, the seat drawn again at the row) about an oval with it;
+// - On / Off: two ovals where Lock Orientation's On and Off are (circleBtn_fr 36 / 37), the other dimmed - the words
+//   drawn, as the values' (the game's own frames, On and Off baked in, blur scaled up);
+// - none: a button, an oval with "OK", where Off is.
+// The top band: the page's name between the quality's arrows (GRP_Resolution's) - its arrows, or a tap on it, the page
+// before / after. (No help line: the rows' names alone, as on the game's page.) The game's own page is gone: its
+// settings are rows here (sectionRows).
 void Viewer::drawSettings(const Mat4& view, int w, int h) {
     tapRects.clear();
+    uiTextCentreCaps = true; // (till it returns)
+    struct CapsOff {
+        bool& on;
+        ~CapsOff() { on = false; }
+    } capsOff{uiTextCentreCaps};
+    const std::vector<SettingsPage> pages = settingsPages();
+    settingsPage = std::clamp(settingsPage, 0, int(pages.size()) - 1);
     const std::vector<SettingRow> rows = settingRows();
-    std::vector<ListRow> list;
-    for (size_t k = 0; k < rows.size(); ++k) {
-        ListRow r;
-        r.id = 6000 + int(k);
-        r.name = rows[k].value.empty() ? rows[k].label : rows[k].label + ":  " + rows[k].value;
-        r.number = -1;
-        r.selectable = rows[k].enabled;
-        r.help = rows[k].help;
-        r.fit = true;
-        list.push_back(r);
+    settingsCursor = std::clamp(settingsCursor, 0, std::max(int(rows.size()) - 1, 0));
+    UiFig& title = uiFig("menu");
+    title.fig.place = cr2::Mat34();
+    poseUi(title, "menuopt_io", optionsPartTime(0.45f));
+    drawFigure(title.fig, view.data());
+    UiFig& seat = uiFig("seatopt_io");
+    seat.fig.place = cr2::Mat34();
+    poseUi(seat, "seatopt_io", optionsPartTime(0.2f));
+    auto only = [&](std::initializer_list<const char*> joints) { // (the seat's meshes of these joints alone; none: all but the arrows)
+        for (ViewMesh& vm : seat.fig.meshes) {
+            const uint32_t j = vm.source.palette.empty() ? ~0u : vm.source.palette[0];
+            const std::string name = j < seat.joints.size() ? seat.joints[j] : "";
+            bool in = false;
+            for (const char* o : joints) in = in || name == o;
+            if (joints.size() == 0) in = name.rfind("GEO_backCsr", 0) != 0 && name.rfind("GEO_csr", 0) != 0;
+            vm.hidden = !in;
+        }
+    };
+    // the rows' parchments: GEO_Left's first mesh - the five rows, two quads each (the left part, the right part)
+    ViewMesh* rowsMesh = nullptr;
+    for (ViewMesh& vm : seat.fig.meshes)
+        if (!rowsMesh && !vm.source.palette.empty() && vm.source.palette[0] < seat.joints.size() && seat.joints[vm.source.palette[0]] == "GEO_Left")
+            rowsMesh = &vm;
+    struct Quad { // (its corners: x, y; u, v at the left-top and right-bottom)
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, u0 = 0, v0 = 0, u1 = 0, v1 = 0;
+    };
+    auto rowQuads = [&] { // (as posed now)
+        std::vector<Quad> quads;
+        if (!rowsMesh || !rowsMesh->texture) return quads;
+        const size_t n = rowsMesh->vertices.size() / cr2::kVertexStride;
+        for (size_t q = 0; q + 4 <= n; q += 4) {
+            Quad k;
+            float pts[4][4];
+            for (size_t i = 0; i < 4; ++i) {
+                const uint8_t* at = &rowsMesh->vertices[(q + i) * cr2::kVertexStride];
+                std::memcpy(&pts[i][0], at, 8), std::memcpy(&pts[i][2], at + 12, 8);
+                k.x0 = std::min(k.x0, pts[i][0]), k.x1 = std::max(k.x1, pts[i][0]), k.y0 = std::min(k.y0, pts[i][1]), k.y1 = std::max(k.y1, pts[i][1]);
+            }
+            for (const auto& p : pts) {
+                if (p[0] == k.x0 && p[1] == k.y1) k.u0 = p[2], k.v0 = p[3];
+                if (p[0] == k.x1 && p[1] == k.y0) k.u1 = p[2], k.v1 = p[3];
+            }
+            quads.push_back(k);
+        }
+        return quads;
+    };
+    // (a page of fewer rows: those rows' parchments alone - the mesh hidden, its quads of them drawn as they are)
+    only({});
+    const bool fewer = int(rows.size()) < kSettingsRowsPerPage && rowsMesh && rowsMesh->texture;
+    if (fewer) rowsMesh->hidden = true;
+    drawFigure(seat.fig, view.data());
+    if (fewer) {
+        std::vector<Quad> quads = rowQuads();
+        std::vector<float> tops; // (each row's top, highest first)
+        for (const Quad& k : quads)
+            if (std::none_of(tops.begin(), tops.end(), [&](float t) { return std::abs(t - k.y1) < 0.01f; })) tops.push_back(k.y1);
+        std::sort(tops.begin(), tops.end(), std::greater<float>());
+        const float rgba[4] = {1, 1, 1, 1}; // (as the seat's own draw shows them: its vertices' alpha - 0.75, 0 at the right edge - not used)
+        for (const Quad& k : quads) {
+            const auto at = std::find_if(tops.begin(), tops.end(), [&](float t) { return std::abs(t - k.y1) < 0.01f; });
+            if (at - tops.begin() >= std::ptrdiff_t(rows.size())) continue;
+            const float v[24] = {k.x0, k.y0, k.u0, k.v1, k.x1, k.y0, k.u1, k.v1, k.x1, k.y1, k.u1, k.v0,
+                                 k.x0, k.y0, k.u0, k.v1, k.x1, k.y1, k.u1, k.v0, k.x0, k.y1, k.u0, k.v0};
+            dev->drawQuad(*rowsMesh->texture, v, uiProjection(w, h).data(), rgba);
+        }
     }
-    listRows = list;
-    drawSkillList(list, 6000 + std::clamp(settingsCursor, 0, int(rows.size()) - 1), uiClock - settingsStart, view, w, h, -1, -1);
+    // one of the rows' parchments drawn again from x0 to x1 about y
+    auto parchment = [&](float x0, float x1, float y) {
+        const std::vector<Quad> quads = rowQuads();
+        if (quads.empty()) return;
+        float top = -1e9f; // (the highest row's two)
+        for (const Quad& k : quads) top = std::max(top, k.y1);
+        std::vector<Quad> row;
+        for (const Quad& k : quads)
+            if (k.y1 > top - 0.01f) row.push_back(k);
+        if (row.size() != 2) return;
+        std::sort(row.begin(), row.end(), [](const Quad& a, const Quad& b) { return a.x0 < b.x0; });
+        const Quad& l = row[0];
+        const float cap = 0.04f, mid = (l.y0 + l.y1) * 0.5f; // (an end's ornament and some)
+        const float rgba[4] = {1, 1, 1, 1};
+        auto quad = [&](float ax, float bx, float au, float bu, const Quad& k) {
+            const float ty = y + (k.y1 - mid), by = y + (k.y0 - mid);
+            const float v[24] = {ax, by, au, k.v1, bx, by, bu, k.v1, bx, ty, bu, k.v0, ax, by, au, k.v1, bx, ty, bu, k.v0, ax, ty, au, k.v0};
+            dev->drawQuad(*rowsMesh->texture, v, uiProjection(w, h).data(), rgba);
+        };
+        // (all of it from the left part, one tone: its end, its plain middle, its end mirrored for the right - the right
+        // part's texture a shade darker)
+        const float lu = l.u0 + (l.u1 - l.u0) * cap / std::max(l.x1 - l.x0, 1e-4f); // (the left end's last u)
+        quad(x0, x0 + cap, l.u0, lu, l);
+        // (the middle: the plain parchment right after the end, tiled back and forth - the part's texture shades darker
+        // further right, so a stretch of all of it is uneven)
+        const float lu2 = lu + (lu - l.u0);
+        for (float x = x0 + cap; x < x1 - cap - 1e-4f; x += cap) {
+            const float xe = std::min(x + cap, x1 - cap), f = (xe - x) / cap;
+            const bool back = int((x - x0 - cap) / cap + 0.5f) % 2;
+            quad(x, xe, back ? lu2 : lu, back ? lu2 - (lu2 - lu) * f : lu + (lu2 - lu) * f, l);
+        }
+        quad(x1 - cap, x1, lu, l.u0, l);
+    };
+    float x, y;
+    static const int kBottom[2] = {108, 101}; // (as the Options': Title Screen - the title's Reset Data -, Manual)
+    for (int k = 0; k < 2; ++k) {
+        char jn[16];
+        std::snprintf(jn, sizeof jn, "typeM_L%02d", k + 6);
+        if (uiJoint(seat, jn, x, y)) drawBorderedText(messageText("announcemenuname", k == 0 && titleOptions() ? 107 : kBottom[k]), 26, x, y, w, h, true);
+        char sa[16], ea[16];
+        std::snprintf(sa, sizeof sa, "tapAreaS%02d", k + 1), std::snprintf(ea, sizeof ea, "tapAreaE%02d", k + 1);
+        float sx, sy, ex, ey;
+        if (uiJoint(seat, sa, sx, sy) && uiJoint(seat, ea, ex, ey)) tapRects.push_back({3101 + k, sx, sy, ex, ey});
+    }
+    float langX = 0, langY = 0, onX = 0, offX = 0, unused;
+    uiJoint(seat, "call_circleBtn_fr99", langX, langY), uiJoint(seat, "call_circleBtn_fr36", onX, unused), uiJoint(seat, "call_circleBtn_fr37", offX, unused);
+    UiFig& c = uiFig("circlebtn_fr");
+    auto oval = [&](float cx, float cy, int frame, const std::string& text, bool lit, float tint, int id) {
+        c.fig.place = cr2::Mat34();
+        c.fig.place.m[3] = cx, c.fig.place.m[7] = cy;
+        poseUi(c, "circlebtn_fr", float(frame) / 20.0f);
+        litLook(c, lit);
+        c.fig.tint[0] = c.fig.tint[1] = c.fig.tint[2] = tint;
+        drawFigure(c.fig, view.data());
+        c.fig.tint[0] = c.fig.tint[1] = c.fig.tint[2] = 1.0f;
+        litLook(c, false);
+        float sx, sy, ex, ey;
+        if (!uiJoint(c, "tapAreaS01", sx, sy) || !uiJoint(c, "tapAreaE01", ex, ey)) return;
+        if (!text.empty()) {
+            uiTextTint[0] = uiTextTint[1] = uiTextTint[2] = tint;
+            drawBorderedText(text, 26, (sx + ex) * 0.5f, (sy + ey) * 0.5f, w, h, false, 1.0f, std::abs(ex - sx) * 0.9f);
+            uiTextTint[0] = uiTextTint[1] = uiTextTint[2] = 1.0f;
+        }
+        if (id >= 0) tapRects.push_back({id, sx, sy, ex, ey});
+    };
+    // the language's arrows at another height (the seat again, those meshes alone), their taps
+    auto arrows = [&](float dy, int idLeft, int idRight) { // (placed before posing: the pose skins the vertices where it stands)
+        seat.fig.place = cr2::Mat34();
+        seat.fig.place.m[7] = dy;
+        poseUi(seat, "seatopt_io", optionsPartTime(0.2f));
+        only({"GEO_backCsr", "GEO_csrL", "GEO_csrR"});
+        drawFigure(seat.fig, view.data());
+        for (int k = 0; k < 2; ++k) {
+            float sx, sy, ex, ey;
+            if (uiJoint(seat, k ? "tapAreaS06" : "tapAreaS05", sx, sy) && uiJoint(seat, k ? "tapAreaE06" : "tapAreaE05", ex, ey))
+                tapRects.push_back({k ? idRight : idLeft, sx, sy, ex, ey});
+        }
+        seat.fig.place = cr2::Mat34();
+        poseUi(seat, "seatopt_io", optionsPartTime(0.2f));
+    };
+    for (int k = 0; k < int(rows.size()); ++k) {
+        const SettingRow& r = rows[size_t(k)];
+        char jn[16];
+        std::snprintf(jn, sizeof jn, "typeM_L%02d", k + 1);
+        if (!uiJoint(seat, jn, x, y)) continue;
+        const bool focus = k == settingsCursor;
+        const float tint = r.enabled ? 1.0f : 0.45f;
+        if (focus) uiTextTint[0] = 1.0f, uiTextTint[1] = 0.85f, uiTextTint[2] = 0.35f; // (the row in focus: its name gold)
+        else uiTextTint[0] = uiTextTint[1] = uiTextTint[2] = tint;
+        drawOutlinedText(r.label, 26, x, y, w, h, true, 1.0f, langX - x - 0.16f);
+        uiTextTint[0] = uiTextTint[1] = uiTextTint[2] = 1.0f;
+        const int id = 7000 + k * 10; // (+0 left / On, +1 right / Off, +2 the oval)
+        float bx = 0, by = 0, l1x = 0, l1y = 0;
+        if (r.bar >= 0 && uiJoint(seat, "call_vlmBar_per13", bx, by) && uiJoint(seat, "typeM_L01", l1x, l1y)) {
+            // (the game's volume bar - OptionMenu's vlmbar_per, posed at the volume / 20 seconds - where the game's page had
+            // the first one, at this row's height; its slide area a tap's volume by the point across it: 2000 + the bar)
+            UiFig& bar = uiFig("vlmbar_per");
+            bar.fig.place = cr2::Mat34();
+            bar.fig.place.m[3] = bx, bar.fig.place.m[7] = y + (by - l1y);
+            poseUi(bar, "vlmbar_per", float(optionVolume[r.bar]) / 20.0f, false);
+            drawFigure(bar.fig, view.data());
+            float sx, sy, ex, ey;
+            if (uiJoint(bar, "slideAreaS01", sx, sy) && uiJoint(bar, "slideAreaE01", ex, ey)) tapRects.push_back({2000 + r.bar, sx, sy, ex, ey});
+        } else if (r.toggle) {
+            const bool on = r.value == tr("On");
+            oval(onX, y, 0, tr("On"), focus && on, on ? tint : 0.45f * tint, id);
+            oval(offX, y, 0, tr("Off"), focus && !on, on ? 0.45f * tint : tint, id + 1);
+        } else if (r.value.empty()) {
+            oval(offX, y, 0, tr("OK"), focus, tint, id + 2);
+        } else {
+            arrows(y - langY, id, id + 1);
+            oval(langX, y, 0, r.value, focus, tint, id + 2);
+        }
+        tapRects.push_back({1000 + k, x - 0.04f, y + 0.03f, langX - 0.13f, y - 0.03f}); // (the row's name: a tap its focus)
+    }
+    // the top band: the page's name between the quality's arrows
+    float qx = 0, qy = 0;
+    if (uiJoint(seat, "call_circleBtn_fr98", qx, qy)) {
+        seat.fig.place = cr2::Mat34();
+        only({"GEO_backCsr_cpy", "GEO_csrL_cpy", "GEO_csrR_cpy"});
+        drawFigure(seat.fig, view.data());
+        for (int k = 0; k < 2; ++k) {
+            float sx, sy, ex, ey;
+            if (uiJoint(seat, k ? "tapAreaS04" : "tapAreaS03", sx, sy) && uiJoint(seat, k ? "tapAreaE04" : "tapAreaE03", ex, ey))
+                tapRects.push_back({k ? 6512 : 6511, sx, sy, ex, ey});
+        }
+        // the page's name on a parchment as the rows' (seatOpt's GEO_Left: its first row's, its middle narrowed to fit
+        // between the arrows' plates)
+        float px0 = 0, py0 = 0, px1 = 0, py1 = 0;
+        if (uiJoint(seat, "tapAreaE03", px0, py0) && uiJoint(seat, "tapAreaS04", px1, py1)) {
+            px0 += 0.008f, px1 -= 0.008f;
+            parchment(px0, px1, qy);
+            static const char* const kSection[5] = {N_("Display"), N_("Graphics"), N_("Sound"), N_("Game"), N_("Cheats")};
+            drawOutlinedText(tr(kSection[std::clamp(pages[size_t(settingsPage)].section, 0, 4)]), 26, (px0 + px1) * 0.5f, qy, w, h, false, 1.0f, px1 - px0 - 0.04f);
+            tapRects.push_back({6512, px0, qy + 0.024f, px1, qy - 0.024f});
+        }
+    }
+    for (ViewMesh& vm : seat.fig.meshes) vm.hidden = false; // (the seat as the Options' own draw it)
+    for (int k = 0; k < 2; ++k) { // (the bottom row's icons - last, over the seat drawn again: the Title Screen's jar, the Manual's bottle)
+        char jn[24];
+        std::snprintf(jn, sizeof jn, "call_mainIcon_id%d", 11 + k);
+        if (!uiJoint(seat, jn, x, y)) continue;
+        UiFig& ic = uiFig("mainicon_id");
+        ic.fig.place = cr2::Mat34();
+        ic.fig.place.m[3] = x, ic.fig.place.m[7] = y;
+        poseUi(ic, "mainicon_id", float(11 + k) / 20.0f);
+        drawFigure(ic.fig, view.data());
+    }
+    UiFig& bk = uiFig("btlback");
+    bk.fig.place = cr2::Mat34();
+    poseUi(bk, "btlback_in", optionsPartTime(0.15f));
+    backLook(bk);
+    drawFigure(bk.fig, view.data());
+    float sx, sy, ex, ey;
+    if (uiJoint(bk, "tapAreaS01", sx, sy) && uiJoint(bk, "tapAreaE01", ex, ey)) tapRects.push_back({100, sx, sy, ex, ey});
 }
+// Up / Down the row, Left / Right its value (On / Off: On, Off), Return as a tap on it; L / R (PageUp / PageDown), Tab
+// (Shift+Tab) the page; Backspace the Options closed, as their Back
 bool Viewer::settingsKey(SDL_Keycode k) {
-    if (!settingsOpen) return false;
-    const int n = int(settingRows().size());
-    if (k == SDLK_UP) settingsCursor = (settingsCursor + n - 1) % n;
-    else if (k == SDLK_DOWN) settingsCursor = (settingsCursor + 1) % n;
-    else if (k == SDLK_LEFT) settingChange(settingsCursor, -1);
-    else if (k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) settingChange(settingsCursor, 1);
-    else if (k == SDLK_BACKSPACE) closeSettings();
+    if (!settingsOpen()) return false;
+    if (optionsCloseAt >= 0) return true; // (closing: +0x1c 30)
+    const std::vector<SettingRow> rows = settingRows();
+    const int n = std::max(int(rows.size()), 1);
+    settingsCursor = std::clamp(settingsCursor, 0, n - 1); // (another page's rows - the title's Import Vita Saves -: kept on one)
+    const bool toggle = settingsCursor < int(rows.size()) && rows[size_t(settingsCursor)].toggle;
+    const bool on = toggle && rows[size_t(settingsCursor)].value == tr("On");
+    if (k == SDLK_UP) settingsCursor = (settingsCursor + n - 1) % n, audio.playSe(0xb3, false);
+    else if (k == SDLK_DOWN) settingsCursor = (settingsCursor + 1) % n, audio.playSe(0xb3, false);
+    else if (k == SDLK_LEFT) { if (!toggle || !on) settingChange(settingsCursor, -1); }
+    else if (k == SDLK_RIGHT) { if (!toggle || on) settingChange(settingsCursor, 1); }
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) settingChange(settingsCursor, 1);
+    else if (k == SDLK_PAGEUP || (k == SDLK_TAB && (SDL_GetModState() & SDL_KMOD_SHIFT))) settingsTurn(-1);
+    else if (k == SDLK_PAGEDOWN || k == SDLK_TAB) settingsTurn(1);
+    else if (k == SDLK_BACKSPACE) optionsBack();
+    else if (k == SDLK_I) optionTap(3111); // (Import Vita Saves - the title's -, as its row)
     return true;
 }
 bool Viewer::settingsTapped(int id) { // (a tap's TapRect id)
-    if (!settingsOpen) return false;
-    if (id == 100) closeSettings();
-    else if (id >= 6000) settingChange(id - 6000, 1);
-    else if (id >= 1000) settingsCursor = id - 1000;
+    if (!settingsOpen()) return false;
+    if (optionsCloseAt >= 0) return true; // (closing)
+    if (id == 6511 || id == 6512) return settingsTurn(id == 6511 ? -1 : 1), true;
+    if (id == 100) return optionsBack(), true;
+    if (id == 3101 || id == 3102) return optionTap(id), true; // (the bottom row's: Title Screen / Reset Data, Manual)
+    if (id >= 7000 && id < 7000 + kSettingsRowsPerPage * 10) {
+        const int row = (id - 7000) / 10, part = (id - 7000) % 10;
+        const std::vector<SettingRow> rows = settingRows();
+        if (row >= int(rows.size())) return true;
+        settingsCursor = row;
+        const SettingRow& r = rows[size_t(row)];
+        if (r.toggle) { if ((part == 0) != (r.value == tr("On"))) settingChange(row, 1); }
+        else settingChange(row, part == 0 ? -1 : 1);
+    } else if (id >= 1000 && id < 1000 + kSettingsRowsPerPage) settingsCursor = id - 1000;
     return true;
 }
 
@@ -1561,23 +1859,32 @@ float Viewer::drawUiText(const std::string& text, float size, float x, float y, 
     const float k = std::min(float(w) / 0.96f, float(h) / 0.64f);
     const int px = std::max(1, int(size / 1000.0f * k + 0.5f));
     const int border = uiTextBorder ? std::max(1, int(0.002f * k + 0.5f)) : 0;
-    const std::string key = text + "\n" + std::to_string(px) + (border ? "b" + std::to_string(border) : "");
+    const std::string key = text + "\n" + std::to_string(px) + (border ? (uiTextOutline ? "o" : "b") + std::to_string(border) : "");
     auto it = uiTexts.find(key);
     if (it == uiTexts.end()) {
         TextQuad q;
         int tw = 0, th = 0;
-        cr2::Image img = font.render(text, px, tw, th, nullptr, border);
+        cr2::Image img = font.render(text, px, tw, th, nullptr, border, uiTextOutline);
         if (img.rgba.empty()) return 0;
         q.tex = dev->upload(img);
         const float unitsPerPx = size / 1000.0f / float(px);
         q.w = float(tw) * unitsPerPx, q.h = float(th) * unitsPerPx;
+        int inkTop = 0; // (the first row drawn on: the capitals' top - or the ascenders' -; their foot the baseline)
+        while (inkTop < img.height && [&] {
+            for (int x = 0; x < img.width; ++x)
+                if (img.rgba[(size_t(inkTop) * size_t(img.width) + size_t(x)) * 4 + 3]) return false;
+            return true;
+        }()) ++inkTop;
+        const int baseline = px - 1 + (uiTextOutline ? border : 0); // (TextRasterizer::render's)
+        q.capMid = ((float(inkTop) + float(baseline)) * 0.5f - float(img.height) * 0.5f) * unitsPerPx;
         it = uiTexts.emplace(key, q).first;
     }
     it->second.used = ++uiTextUses;
     cr2::trimLeastUsed(uiTexts, kUiTextLimit, [this](TextQuad& t) { dev->destroy(t.tex); });
     const TextQuad& q = it->second;
     const float qw = maxWidth > 0 ? std::min(q.w, maxWidth) : q.w;
-    if (border) x -= 0.002f, y += 0.002f;
+    if (border && !uiTextOutline) x -= 0.002f, y += 0.002f;
+    if (uiTextCentreCaps) y += q.capMid;
     const float x0 = left ? x : x - qw / 2, x1 = x0 + qw, y0 = y - q.h / 2, y1 = y + q.h / 2;
     const float v[24] = {x0, y0, 0, 1, x1, y0, 1, 1, x1, y1, 1, 0, x0, y0, 0, 1, x1, y1, 1, 0, x0, y1, 0, 0};
     const float rgba[4] = {shade * uiTextTint[0], shade * uiTextTint[1], shade * uiTextTint[2], 1};

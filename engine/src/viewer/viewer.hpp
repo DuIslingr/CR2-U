@@ -148,7 +148,7 @@ struct Viewer {
     std::map<std::string, cr2::Image> modelImages; // "gltf\\<figure>\\<n>" -> its pixels (decode's first look)
     std::map<std::string, bool> textureMips; // (each cached texture's mip chain: a reload's)
 
-    // CR2-U's own settings - the options' Display & Graphics list (settingsOpen), kept in
+    // CR2-U's own settings - on the Options' pages (settingsOpen), kept in
     // settings.ini in the profile folder: read at the start, written on each change (a capture
     // neither reads nor writes it); the command line's flags over them
     struct Settings {
@@ -244,16 +244,30 @@ struct Viewer {
         std::string label, value, help;
         bool enabled = true;
         std::function<void(int)> change;
+        bool toggle = false; // (On / Off: the game's On and Off buttons; else a value between arrows, or - no value - a button)
+        int bar = -1;        // (0 .. 2: the game's volume bar - BGM, Sound Effects, Voiceovers -, optionVolume's, in place of a value)
     };
-    bool settingsOpen = false;
+    // The Options are CR2-U's pages (as CR1-U's and CRO-U's), the game's own page replaced: its settings - the volumes, the
+    // language, the quality, Lock Orientation - among the port's, each in its section: Display, Graphics, Sound, Game,
+    // Cheats; five rows a page at most (the Options' seat has five), so a section may take more than one; settingsPage
+    // indexes them. Shown while the Options are, nothing over them
+    bool settingsOpen() const { return optionsOpen && !optionsAsk && manualStage == 0 && !saveImport.active(); }
     int settingsCursor = 0;
-    int settingsPage = 0; // (0 the settings, 1 the Cheats)
+    enum SettingsSection { kDisplaySection, kGraphicsSection, kSoundSection, kGameSection, kCheatsSection };
+    struct SettingsPage {
+        int section = 0, first = 0;
+    };
+    static constexpr int kSettingsRowsPerPage = 5;
+    int settingsPage = 0;
+    std::vector<SettingRow> sectionRows(int section);
+    std::vector<SettingsPage> settingsPages();
+    void settingsTurn(int dir); // (the next / the one before: round from the last to the first)
+    void settingsScroll(int rows); // (the wheel's, a swipe's: row by row, on over the pages - stopping at the first and last)
     std::vector<SettingRow> cheatRows();
     float settingsStart = 0;
     std::vector<SettingRow> settingRows();
     void settingChange(int row, int dir);
-    void openSettings();
-    void closeSettings();
+    void openSettings(); // (the first page, its first row)
     void drawSettings(const Mat4& view, int w, int h);
     bool settingsKey(SDL_Keycode k);
     bool settingsTapped(int id);
@@ -1329,6 +1343,7 @@ struct Viewer {
     struct TextQuad {
         cr2::Texture tex;
         float x = 0, y = 0, w = 0, h = 0; // UI units: the quad's left, centre, size
+        float capMid = 0;                 // (UI units: how far below the quad's centre its capitals' middle is)
         float rgb[3] = {1, 1, 1};
         std::vector<float> pen;           // each character's left edge and the end, in UI units
         int from = -1;                    // the page's characters before it (-1: shown whole - the name)
@@ -1471,11 +1486,19 @@ struct Viewer {
     // the Vita - 1 on the iPad -: the shadow 2 texture pixels, 0.002, and the line placed 0.002 left
     // and up, MenuText::SetPosition)
     bool uiTextBorder = false;
+    bool uiTextOutline = false; // (CR2-U's: the stroke all round, no shadow - text on a parchment)
+    bool uiTextCentreCaps = false; // (CR2-U's pages: the capitals' middle at y, not the font's box's - centred on a button)
     float drawUiText(const std::string& text, float size, float x, float y, int w, int h, bool left = false, float shade = 1, float maxWidth = 0);
     template <typename... A> float drawBorderedText(A&&... a) {
         uiTextBorder = true;
         const float r = drawUiText(std::forward<A>(a)...);
         uiTextBorder = false;
+        return r;
+    }
+    template <typename... A> float drawOutlinedText(A&&... a) {
+        uiTextBorder = uiTextOutline = true;
+        const float r = drawUiText(std::forward<A>(a)...);
+        uiTextBorder = uiTextOutline = false;
         return r;
     }
 

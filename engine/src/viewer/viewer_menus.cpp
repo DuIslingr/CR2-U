@@ -176,7 +176,7 @@ void Viewer::drawWalkStick(const Mat4& view) {
 }
 auto Viewer::menuList() -> MenuList {
     if (saveImport.active()) return {};
-    if (settingsOpen) return {&settingsCursor, int(settingRows().size()), 1};
+    if (settingsOpen()) return {&settingsCursor, int(settingRows().size()), 1};
     if (optionsOpen || optionsAsk) return {};
     if (manualStage == 1) return {&manualCursor, int(manualEntries.size()), 2};
     if (campOpen && !campUse && !campTakeSopia && campLink != 201) {
@@ -197,6 +197,7 @@ auto Viewer::menuList() -> MenuList {
     return {};
 }
 bool Viewer::menuScroll(int rows) {
+    if (settingsOpen()) return settingsScroll(rows), true;
     const MenuList list = menuList();
     if (!list.cursor || list.count <= 0) return false;
     const int old = *list.cursor;
@@ -1426,7 +1427,7 @@ void Viewer::advance(float dt, float sx, float sy, bool run) {
     if (titleMenu.stage) return updateTitle(dt);
     if (battleMode) {
         const float realDt = dt;
-        dt *= float(optionsOpen || settingsOpen ? 1 : settings.battleSpeed); // (Battle Speed)
+        dt *= float(optionsOpen || settingsOpen() ? 1 : settings.battleSpeed); // (Battle Speed)
         battleClock += dt;
         if (glass.running()) glass.advanceTo(battleClock - glassStart); // (its task: a frame each update)
         if (!inputScript.empty() && inputScript.front() == "skip" && scene.active && battleClock > scene.start + 1.0f) { // (--input: a tap on the scene)
@@ -1678,7 +1679,7 @@ void Viewer::advance(float dt, float sx, float sy, bool run) {
         // (Field Speed: the field faster while the player walks it - no script, change, lock or encounter running)
         // The figures' shared clock (`time`, the leader's walk and run cycles: the main loop moves it by the frame's own
         // dt) goes as fast too - else the leader covers 2 .. 5 times the ground per stride and slides (issue #12)
-        if (!fieldScriptRunning() && !eventMode && keyLock.stage == 0 && changeStage == 0 && !encount.coupling && !optionsOpen && !settingsOpen)
+        if (!fieldScriptRunning() && !eventMode && keyLock.stage == 0 && changeStage == 0 && !encount.coupling && !optionsOpen && !settingsOpen())
             time += dt * float(settings.fieldSpeed - 1), dt *= float(settings.fieldSpeed);
         fieldUpdate(script && script->events().skipHeld() ? dt * 5 : dt);
         updateFieldCamera(dt);
@@ -1816,7 +1817,8 @@ void Viewer::returnToField(int mode) {
 // ScrollListSwitchButton's left / right, +0x48 = 8 - CampItemListMenu::Update the other category,
 // CampEquipmentListMenu::Update_EquipView the character); a list without one pages (CR2-U's)
 bool Viewer::switchList() const {
-    return campOpen && !campUse && !settingsOpen && !optionsOpen && !optionsAsk && !manualStage && !saveImport.active() &&
+    if (settingsOpen()) return true; // (CR2-U's settings: L / R their page, as the switch arrows under them)
+    return campOpen && !campUse && !settingsOpen() && !optionsOpen && !optionsAsk && !manualStage && !saveImport.active() &&
            (campList == 16 || (campList == 17 && !campTakeSopia));
 }
 // A controller's button as the key the screens take: ○ Return, × Backspace (the options' Swap ○
@@ -2096,7 +2098,7 @@ void Viewer::drawCamp(const Mat4& view, const Mat4& proj, int w, int h) {
     if (manualStage == 1) return drawManualList(view, w, h);
     if (manualStage == 2) return; // (the tutorial's picture and windows alone)
     if (optionsAsk) return drawOptionsAsk(view, w, h);
-    if (settingsOpen) return drawSettings(view, w, h);
+    if (settingsOpen()) return drawSettings(view, w, h);
     if (optionsOpen) return drawOptions(view, proj, w, h);
     if (campUse) return drawItemUse(view, proj, w, h); // (5: the picker's close played, then nothing till the list again)
     if (campLink == 201) return drawScenarios(view, proj, w, h);
@@ -3036,6 +3038,7 @@ void Viewer::campEnter(int id) {
         SDL_Log("camp: %s - %zu", id == 16 ? "items" : "sopia", campRows().size());
     } else if (id == 20) {
         optionsOpen = true, optionsStart = uiClock; // (CampOptionMenu)
+        openSettings(); // (their first page)
         if (!game.flag(84)) optionsOpen = false, playTutorial("Tutorial_Option", 0, false);
     }
 }
@@ -3189,9 +3192,8 @@ bool Viewer::fieldToken(const std::string& t) {
     else if (t == "close" && mapOpen) mapClose();
     else if (saveStage == 1 && (t == "yes" || t == "no")) saveAnswer(t == "yes");
     else if (!campOpen) return false;
-    else if (settingsOpen && (t == "up" || t == "down" || t == "left" || t == "right" || t == "enter"))
+    else if (settingsOpen() && (t == "up" || t == "down" || t == "left" || t == "right" || t == "enter"))
         settingsKey(t == "up" ? SDLK_UP : t == "down" ? SDLK_DOWN : t == "left" ? SDLK_LEFT : t == "right" ? SDLK_RIGHT : SDLK_RETURN);
-    else if (t == "back" && settingsOpen) closeSettings();
     else if (t == "back") manualStage == 1 ? closeManual() : optionsAsk ? optionTap(3202) : optionsOpen ? optionsBack() : campPress(100);
     else if (t == "items") campPress(16);
     else if (t == "scenarios") campPress(201);

@@ -556,7 +556,7 @@ bool Viewer::listShown() const {
     const bool battleList = battleMode && choosing &&
                             (commandInput.menu() == CI::Menu::Items || commandInput.menu() == CI::Menu::Advent ||
                              commandInput.menu() == CI::Menu::Awake || commandInput.menu() == CI::Menu::Sopia);
-    return battleList || manualStage == 1 || settingsOpen || (campOpen && campList != 0) || library.stage == 1;
+    return battleList || manualStage == 1 || settingsOpen() || (campOpen && campList != 0) || library.stage == 1;
 }
 bool Viewer::inMenu() const {
     return campOpen || (battleMode && choosing) || shop.stage || world.stage || pub.stage || library.stage == 1 || party.stage;
@@ -661,7 +661,6 @@ void Viewer::inputToken(const std::string& t) {
             SDL_Log("input %s", t.c_str());
             return;
         }
-    if (t == "back" && settingsOpen) closeSettings(), ok = true;
     else if (t == "back" && manualStage == 1) closeManual(), ok = true;
     else if (t == "pick" && manualStage == 1) playManual(manualCursor), ok = true; // (the manual's row in focus)
     else if (t == "back" && optionsOpen) optionsBack(), ok = true;
@@ -736,6 +735,7 @@ void Viewer::chooseNow(int idOrFighter) {
     else if (commandInput.menu() == cr2::CommandInput::Menu::Items) commandInput.pickItem(idOrFighter);
     else if (commandInput.menu() == cr2::CommandInput::Menu::First && idOrFighter == cr2::CommandInput::Options) {
         optionsOpen = true, optionsStart = uiClock; // (BtlCommand::StepOption: the window, the HUD gone)
+        openSettings(); // (their first page)
         // (OptionMenu::PartsUpdate: the first time, title.nut's Tutorial_Option - flag 84)
         if (!game.flag(84)) optionsOpen = false, playTutorial("Tutorial_Option", 0, false);
         return;
@@ -898,7 +898,7 @@ void Viewer::battleClick(float fx, float fy) {
     }
     if (!choosing) return;
     if (battleScriptRunning()) return tap(); // (a tutorial's talk over the commands: its page first)
-    if (!optionsOpen && !optionsAsk && !settingsOpen && manualStage == 0 && battleMenuHeld()) return; // (closing, or not in yet: +0x1c)
+    if (!optionsOpen && !optionsAsk && !settingsOpen() && manualStage == 0 && battleMenuHeld()) return; // (closing, or not in yet: +0x1c)
     if (noPickTapped(fx, fy)) return;
     if (manualStage == 2) { // (a tap: the tutorial's page)
         if (manualEvents) manualEvents->advance();
@@ -3780,11 +3780,14 @@ void Viewer::drawStatusWindows(const StatusShown* rows, int count, float t, cons
     const bool one = count == 1 && !twoAlways;
     UiFig& win = uiFig("campwin");
     win.fig.place = cr2::Mat34();
+    // (CharaStatusWindowMenu::Initialize: one member - +0x104 - campWin1_io and the first window, whole - its face, HP and
+    // MP with their most, NEXT: 8 numbers, not 16; GEO_campWin3 and its id9xxx joints are CharaStatusWindowBMenu's,
+    // campWin3_io's - left of the screen in campWin1_io, where they were drawn: the card all but off the screen, #12)
     poseUi(win, one ? "campwin1_io" : "campwin2_io", t);
     for (ViewMesh& vm : win.fig.meshes) { // (the parts the window does not use: their joints' meshes)
         const uint32_t j = vm.source.palette.empty() ? ~0u : vm.source.palette[0];
         const std::string jn = j < win.joints.size() ? win.joints[j] : "";
-        vm.hidden = one ? jn == "GEO_campWin1" || jn == "GEO_campWin2" : jn == "GEO_campWin3";
+        vm.hidden = jn == "GEO_campWin3" || (one && jn == "GEO_campWin2");
     }
     drawFigure(win.fig, view.data());
     auto at = [&](const std::string& joint, const std::string& fig, float pose, bool draw = true) -> UiFig* {
@@ -3800,13 +3803,13 @@ void Viewer::drawStatusWindows(const StatusShown* rows, int count, float t, cons
     float x, y;
     for (int k = 0; k < count && k < 2; ++k) {
         const StatusShown& r = rows[k];
-        const std::string b = one ? "900" : k == 0 ? "0" : "5";
-        if (UiFig* face = at(one ? std::string("call_cmpFace_id9000") : "call_cmpFace_id" + b + "00", "campface", 0, false)) {
+        const std::string b = k == 0 ? "0" : "5";
+        if (UiFig* face = at("call_cmpFace_id" + b + "00", "campface", 0, false)) {
             const std::string id = std::to_string(r.id);
             for (ViewMesh& vm : face->fig.meshes) vm.texture = texture("cmpFaceC00" + id), vm.extraMap = texture("cmpFaceA00" + id);
             drawFigure(face->fig, view.data());
         }
-        const std::string p = one ? "90" : b; // (the lone one's joints: id9021, fr9001 ...)
+        const std::string& p = b;
         {
             const NamePlate np = namePlate();
             at(np.joint + p + np.end, np.figure, float(r.id) / 20.0f);
@@ -3818,11 +3821,7 @@ void Viewer::drawStatusWindows(const StatusShown* rows, int count, float t, cons
             float nx, ny;
             if (uiJoint(win, "call_dotNum_id" + id, nx, ny)) drawDigits(value, set, digits, nx + off, ny, proj);
         };
-        if (one) { // (its level, HP and MP alone)
-            num("9031", r.level, 130, 3, 0);
-            num("9041", r.hp, 110, 5, 0);
-            num("9061", r.mp, 110, 4, 0);
-        } else {
+        {
             const char* const ids[2][8] = {{"031", "041", "100", "051", "061", "200", "071", "081"},
                                            {"531", "541", "500", "551", "561", "600", "571", "581"}};
             num(ids[k][0], r.level, 130, 3, 0);
@@ -3834,7 +3833,7 @@ void Viewer::drawStatusWindows(const StatusShown* rows, int count, float t, cons
             num(ids[k][6], r.mp, 110, 4, dx);
             num(ids[k][7], r.next, 110, 6, dx);
         }
-        // the bars (their joints in order: the first's, the second's; the lone one's its own)
+        // the bars (their joints in order: the first's, the second's; the id9xxx ones are CharaStatusWindowBMenu's)
         const float hpT = r.hp > 0 ? std::max(float(r.hp) * 5.0f / float(std::max(r.hpMax, 1)), 0.07f) : 0.0f;
         const float mpT = r.mpMax > 0 ? float(r.mp) * 5.0f / float(r.mpMax) : 0.0f;
         const struct { const char* prefix; const char* fig; float pose; } bars[3] = {
@@ -3843,9 +3842,8 @@ void Viewer::drawStatusWindows(const StatusShown* rows, int count, float t, cons
             int seen = 0;
             for (const std::string& j : win.joints) {
                 if (j.rfind(bar.prefix, 0) != 0) continue;
-                const bool lone = j.size() > std::strlen(bar.prefix) && j[std::strlen(bar.prefix)] == '9';
-                if (lone != one) continue;
-                if (seen++ == (one ? 0 : k)) at(j, bar.fig, bar.pose);
+                if (j.size() > std::strlen(bar.prefix) && j[std::strlen(bar.prefix)] == '9') continue;
+                if (seen++ == k) at(j, bar.fig, bar.pose);
             }
         }
     }
@@ -3940,7 +3938,7 @@ void Viewer::drawBattleHudMain(int w, int h) {
         return;
     }
     if (choosing && manualStage == 2) return; // (the tutorial's picture and window alone)
-    if (choosing && settingsOpen) {
+    if (choosing && settingsOpen()) {
         drawSettings(view, w, h);
         return;
     }

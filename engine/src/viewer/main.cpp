@@ -2110,8 +2110,9 @@ int main(int argc, char** argv) {
                 }
                 if (e.type == SDL_EVENT_QUIT) running = false;
                 else if (e.type == SDL_EVENT_KEY_DOWN) {
-                    // (Android's Back: the menus' back, as Backspace)
-                    SDL_Keycode k = e.key.key == SDLK_AC_BACK ? SDLK_BACKSPACE : e.key.key;
+                    // (Android's Back: the menus' back, as Backspace - on the field and the title Esc's question, #17)
+                    const bool back = e.key.key == SDLK_AC_BACK;
+                    SDL_Keycode k = back ? SDLK_BACKSPACE : e.key.key;
                     // F11 / Alt+Enter: windowed <-> fullscreen (Options' Display, saved; a held key's repeats ignored - and
                     // eaten: not a plain Return to a menu's Yes)
                     if (k == SDLK_F11 || ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && (e.key.mod & SDL_KMOD_ALT))) {
@@ -2119,9 +2120,11 @@ int main(int argc, char** argv) {
                         continue;
                     }
                     // Esc: the model viewer's quit; in the game "Quit the game?" over the field and the title (CR1-U #17,
-                    // CRO-U #31 - it quit at once, from any screen), elsewhere the menus' back (Backspace)
-                    if (k == SDLK_ESCAPE) {
-                        if (!v.fieldMode && !v.battleMode && !v.eventMode && !v.titleMenu.stage && !v.credits.stage) running = false;
+                    // CRO-U #31 - it quit at once, from any screen), elsewhere the menus' back (Backspace); Android's Back the same in
+                    // the game (#17: it did nothing on the field or the title)
+                    if (k == SDLK_ESCAPE || back) {
+                        if (back && v.quitAskAt >= 0) {} // (Back with the question up: its No, as Backspace)
+                        else if (!back && !v.fieldMode && !v.battleMode && !v.eventMode && !v.titleMenu.stage && !v.credits.stage) running = false;
                         else if (v.quitAskAt < 0 && v.quitAskAllowed()) {
                             if (!e.key.repeat) v.openQuitAsk();
                             continue;

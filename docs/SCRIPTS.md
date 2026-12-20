@@ -613,9 +613,10 @@ camera, the moves, the animations and the fades where they are by then. The scri
 - **the scene** (`EvtScene`): `Init(event)`, `Visible(model, on)`, `ChangeAnimator(model,
   "e826", loop)` (the model plays `<figure>e826`, its figure the name up to `_NN`, a motion
   relative to its base pose; EvtMotionManager::SetMotion with -1: no blend), `ChangeAnimatorBlend(model,
-  "e007", loop, seconds)` (the same, faded in from the motion before over that many seconds - the
-  value / 0.05 updates, the weight 0 the update after - EvtMotionManager's two slots; the scripts'
-  `ModelAnim` helper passes 3, 8 or 10 s for the idle motions e001 .. e007 and e500 .. e506),
+  "e007", loop, updates)` (the same, faded in from the motion before over that many updates -
+  EvtModel::SetEventAnimDirect's value * 0.05 counted / 0.05 by SetMotion, the weight 0 the update
+  after - EvtMotionManager's two slots; the scripts' `ModelAnim` helper passes 3, 8 or 10: 0.15,
+  0.4, 0.5 s),
   `PlayEffect` / `PlayEffectLoop(model)` (shown, its own animation - alone in slot 0, absolute -
   from the start, once or looping: an effect's, `eff284`),
   `SetFaceTexture(slot, image)` / `ChangeModelFace(model, slot)` (the colour texture of the

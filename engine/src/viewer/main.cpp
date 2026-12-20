@@ -1845,10 +1845,30 @@ int main(int argc, char** argv) {
         v.camW = w, v.camH = h;
     }
     if (v.playMode) { // --time: the game played that long first (60 frames a second), then --walk
+        std::string everyDir; // CR2_CAPTURE_EVERY=<folder>:<from>:<n> (tests): as in a battle's --time below
+        float everyFrom = 0;
+        int everyN = 0, frame = 0;
+        if (const char* e = SDL_getenv("CR2_CAPTURE_EVERY")) {
+            const std::string s = e;
+            const size_t b = s.rfind(':'), a = b == std::string::npos ? b : s.rfind(':', b - 1);
+            if (a != std::string::npos) everyDir = s.substr(0, a), everyFrom = float(std::atof(s.c_str() + a + 1)), everyN = std::max(1, std::atoi(s.c_str() + b + 1));
+        }
+        int ew = 0, eh = 0;
+        if (everyN > 0) frameSize(ew, eh), v.camW = ew, v.camH = eh;
         for (float t = 0; t + 0.5f / 60.0f < startTime; t += 1.0f / 60.0f) {
             v.advance(1.0f / 60.0f, 0, 0, false);
             catchGlass();
             if (!takeTitle()) return 1;
+            if (everyN > 0 && t >= everyFrom && frame++ % everyN == 0) {
+                v.pose();
+                v.draw(ew, eh);
+                dev->endFrame(false);
+                std::vector<uint8_t> px;
+                int pw = ew, ph = eh;
+                char name[32];
+                std::snprintf(name, sizeof name, "/f%05d.bmp", int(t * 60.0f + 0.5f));
+                if (dev->readPixels(px, pw, ph)) saveBmp((everyDir + name).c_str(), px, pw, ph);
+            }
         }
         for (float t = 0; t < walkSeconds; t += 1.0f / 60.0f) v.advance(1.0f / 60.0f, walkX, walkY, true);
         if (tapAfter) v.tap(); // (--tap: then a tap, before --run)

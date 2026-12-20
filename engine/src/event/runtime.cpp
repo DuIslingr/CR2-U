@@ -84,16 +84,22 @@ void EventRuntime::bindNatives(ScriptVM& vm) {
             m->blendSeconds = 0;
         }
     });
-    // ChangeAnimatorBlend(model, "e007", loop, seconds): the same, faded in from the motion before
-    // over that many seconds (the scripts' ModelAnim passes 3.0, 8.0, 10.0 for its idle motions:
-    // EvtMotionManager::SetMotion counts the value / 0.05 updates; ChangeAnimator passes -1: none)
+    // ChangeAnimatorBlend(model, "e007", loop, updates): the same, faded in from the motion before
+    // over that many updates (the scripts' ModelAnim passes 3.0, 8.0, 10.0 for its motions: 0.15,
+    // 0.4, 0.5 s. EvtModel::SetEventAnimDirect hands EvtMotionManager::SetMotion the value * 0.05,
+    // which counts it / 0.05 updates (truncated) - the value itself; ChangeAnimator passes -1: none.
+    // Read as seconds, every cutscene's motions faded in 20 times too slowly: a run started with
+    // its SetMove slid across in the pose before, and a ChangeAnimator a second later still landed
+    // inside the blend - the model on its own animation, the bind pose's arms out: #12)
     vm.setNative("EvtScene", "ChangeAnimatorBlend", [this](NativeCall& c) {
         if (EventModel* m = scene_.model(c.string(0))) {
             // (EvtMotionManager::SetMotion blends only from a motion it already holds, +0x24 - none
             // till a first ChangeAnimator(Blend): the figure's own animation is switched from at once)
             m->blendFrom = m->animation;
             m->blendFromTime = m->held ? 0.0f : m->animTime;
-            m->blendSeconds = m->animation.empty() ? 0.0f : std::max(c.number(3), 0.0f);
+            const float value = std::max(c.number(3), 0.0f);
+            const int updates = int(value * 0.05f / 0.05f); // (+0x14: vcvt.s32 truncates)
+            m->blendSeconds = m->animation.empty() ? 0.0f : float(updates) * kTick;
             m->animation = m->figure + c.string(1);
             m->loop = c.boolean(2, true);
             m->animTime = 0;

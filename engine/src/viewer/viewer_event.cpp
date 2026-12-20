@@ -2256,8 +2256,19 @@ void Viewer::drawEventUi() {
         fullFrameQuad(white, kScreen, rgba);
     }
     const bool message = ev->messageShown() && ev->page() < int(ev->message().pages.size()) && ev->messageWindowUp(); // (none while its window's in animation plays)
-    if (ev->windowOpen(cr2::EventRuntime::Vista))
+    if (ev->windowOpen(cr2::EventRuntime::Vista)) {
+        // (the vista's window on a screen of the safe area's width and the display's whole height: the original lays it
+        // out over the whole display, the band's top a fifth of its height up. Fitted to a safe area shorter than the
+        // display - a phone's gesture areas, an inset on both sides - the screen's scale shrank, the band's top rose,
+        // and drawBleeding stretched the band down to the bottom edge anyway: 24% of the height on a Galaxy S23 Ultra
+        // against the original's 20%. Its text and cursor come along, inside the band as in the original)
+        const int keepY = screenY, keepH = screenH;
+        screenY = frameY, screenH = frameH;
+        dev->setViewport(float(screenX), float(screenY), float(screenW), float(screenH));
         drawWindow(vistaWindow, message && ev->messageWindow() == cr2::EventRuntime::Vista, screenW, screenH);
+        screenY = keepY, screenH = keepH;
+        dev->setViewport(float(screenX), float(screenY), float(screenW), float(screenH));
+    }
     drawCutIns(screenW, screenH);
     if (ev->windowOpen(cr2::EventRuntime::CutIn) || ev->windowClosing(cr2::EventRuntime::CutIn))
         drawWindow(conversationWindow, message && ev->messageWindow() == cr2::EventRuntime::CutIn, screenW, screenH);

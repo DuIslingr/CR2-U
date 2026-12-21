@@ -3018,6 +3018,9 @@ bool Viewer::skipScene() {
 void Viewer::endScene() {
     if (!scene.active) return;
     scene.active = false;
+    // (an advent's: the status windows on again, whatever the script had - battle 226 hides them before its
+    // Gale Roar and leaves them so; left hidden, the result's window was too, waiting for taps unseen)
+    if (scene.advent && battleScript) battleScript->showStatus();
     for (auto& [id, fx] : scene.effects)
         if (fx.fig) unload(*fx.fig);
     scene.effects.clear();

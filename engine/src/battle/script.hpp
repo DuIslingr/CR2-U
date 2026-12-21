@@ -45,6 +45,9 @@ public:
     // the party's status windows shown (Invoke 1 / 2: BtlInterfaceCtrl::SetBattleStatusDisplay -
     // the scripts hide them while their talks are on)
     bool statusShown() const { return statusShown_; }
+    // an advent's end shows them again (BtlActionCtrl::ActionAdventCleanup: SetBattleStatusDisplay(true) - over
+    // a script's Invoke 2 too: battle 226, the advent's tutorial, hides them and never shows them again)
+    void showStatus() { statusShown_ = true; }
     // the calls made, in order ("Battle_Init", "Command_Start" ...: for checks)
     const std::vector<std::string>& calls() const { return calls_; }
 private:

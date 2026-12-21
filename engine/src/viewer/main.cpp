@@ -1853,12 +1853,22 @@ int main(int argc, char** argv) {
             const size_t b = s.rfind(':'), a = b == std::string::npos ? b : s.rfind(':', b - 1);
             if (a != std::string::npos) everyDir = s.substr(0, a), everyFrom = float(std::atof(s.c_str() + a + 1)), everyN = std::max(1, std::atoi(s.c_str() + b + 1));
         }
+        std::vector<float> taps; // CR2_CAPTURE_TAP=<s>,<s>... (tests): a tap at each of those times, as in a battle's
+        if (const char* e = SDL_getenv("CR2_CAPTURE_TAP"))
+            for (const char* p = e; *p;) {
+                char* end = nullptr;
+                taps.push_back(std::strtof(p, &end));
+                if (end == p) break;
+                p = *end == ',' ? end + 1 : end;
+            }
         int ew = 0, eh = 0;
         if (everyN > 0) frameSize(ew, eh), v.camW = ew, v.camH = eh;
         for (float t = 0; t + 0.5f / 60.0f < startTime; t += 1.0f / 60.0f) {
             v.advance(1.0f / 60.0f, 0, 0, false);
             catchGlass();
             if (!takeTitle()) return 1;
+            for (float& at : taps)
+                if (at >= 0 && t >= at) v.tap(), at = -1, SDL_Log("capture: a tap at %.2f s", t);
             if (everyN > 0 && t >= everyFrom && frame++ % everyN == 0) {
                 v.pose();
                 v.draw(ew, eh);

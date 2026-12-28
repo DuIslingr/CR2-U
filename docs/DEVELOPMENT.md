@@ -71,7 +71,7 @@ The full list of tools is in [ENGINE.md](ENGINE.md).
 | [FORMATS.md](FORMATS.md) | the game's file formats |
 | [SCRIPTS.md](SCRIPTS.md) | the Squirrel scripts, the native API they call, the game's saves |
 | [BATTLE.md](BATTLE.md) | the battle rules and staging |
-| [VITA_SAVES.md](VITA_SAVES.md) | importing Vita saves |
+| [VITA_SAVES.md](VITA_SAVES.md) | importing Vita and iOS saves |
 
 ## The repository
 

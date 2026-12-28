@@ -66,7 +66,7 @@ msgstr ""
 
 #: src/viewer/main.cpp
 msgid ""
-"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+"An import of Vita/iOS saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
 msgstr ""
 
 #: src/viewer/main.cpp
@@ -1003,12 +1003,16 @@ msgid ""
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita Saves"
+msgid "Import Vita/iOS Saves"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"Import your decrypted Vita saves (docs/VITA_SAVES.md) - or press I in the options"
+"Import your decrypted Vita/iOS saves (docs/VITA_SAVES.md) - or press I in the options"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp

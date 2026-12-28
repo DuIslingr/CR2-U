@@ -67,8 +67,8 @@ msgstr "请在标题画面读取。"
 
 #: src/viewer/main.cpp
 msgid ""
-"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
-msgstr "Vita存档的导入被中断，只完成了一部分：部分存档已是导入的存档，其余仍是原有存档。游戏将在下次启动时尝试完成导入。"
+"An import of Vita/iOS saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+msgstr "Vita/iOS存档的导入被中断，只完成了一部分：部分存档已是导入的存档，其余仍是原有存档。游戏将在下次启动时尝试完成导入。"
 
 #: src/viewer/main.cpp
 msgid ""
@@ -1017,13 +1017,17 @@ msgid ""
 msgstr "手柄的○（右侧按键）确认，×（下方按键）返回，与Vita相同"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita Saves"
-msgstr "导入Vita存档"
+msgid "Import Vita/iOS Saves"
+msgstr "导入Vita/iOS存档"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"Import your decrypted Vita saves (docs/VITA_SAVES.md) - or press I in the options"
-msgstr "导入已解密的Vita存档（docs/VITA_SAVES.md），也可在选项中按I"
+"Import your decrypted Vita/iOS saves (docs/VITA_SAVES.md) - or press I in the options"
+msgstr "导入已解密的Vita/iOS存档（docs/VITA_SAVES.md），也可在选项中按I"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import"
+msgstr "导入"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

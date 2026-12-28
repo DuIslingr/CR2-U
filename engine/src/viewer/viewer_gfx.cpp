@@ -558,8 +558,8 @@ auto Viewer::sectionRows(int section) -> std::vector<SettingRow> {
                               : tr("A controller's ○ (the right button) confirms, × (the bottom one) goes back - as on the Vita"),
                     true, [&s](int) { s.padSwap = !s.padSwap; }}); rows.back().toggle = true;
     if (titleOptions()) // (the saves: only before a game is loaded - its confirmation over the options)
-        rows.push_back({tr("Import Vita Saves"), "", tr("Import your decrypted Vita saves (docs/VITA_SAVES.md) - or press I in the options"), true,
-                        [this](int) { optionTap(3111); }});
+        rows.push_back({tr("Import Vita/iOS Saves"), "", tr("Import your decrypted Vita/iOS saves (docs/VITA_SAVES.md) - or press I in the options"), true,
+                        [this](int) { optionTap(3111); }}), rows.back().button = tr("Import");
     rows.push_back({tr("Defaults"), "", tr("Every setting here back to its default (the cheats and the menu language as they are)"), true, [this, &s](int) {
                         const Settings::Cheats keep = s.cheats;
                         const int fieldSpeed = s.fieldSpeed, battleSpeed = s.battleSpeed; // (the Cheats page's)
@@ -623,7 +623,7 @@ void Viewer::settingsScroll(int steps) {
 // - a value: the language's arrows (GEO_csrL / csrR, the seat drawn again at the row) about an oval with it;
 // - On / Off: two ovals where Lock Orientation's On and Off are (circleBtn_fr 36 / 37), the other dimmed - the words
 //   drawn, as the values' (the game's own frames, On and Off baked in, blur scaled up);
-// - none: a button, an oval with "OK", where Off is.
+// - none: a button, an oval with "OK" or its own word, where Off is.
 // The top band: the page's name between the quality's arrows (GRP_Resolution's) - its arrows, or a tap on it, the page
 // before / after. (No help line: the rows' names alone, as on the game's page.) The game's own page is gone: its
 // settings are rows here (sectionRows).
@@ -811,7 +811,7 @@ void Viewer::drawSettings(const Mat4& view, int w, int h) {
             oval(onX, y, 0, tr("On"), focus && on, on ? tint : 0.45f * tint, id);
             oval(offX, y, 0, tr("Off"), focus && !on, on ? 0.45f * tint : tint, id + 1);
         } else if (r.value.empty()) {
-            oval(offX, y, 0, tr("OK"), focus, tint, id + 2);
+            oval(offX, y, 0, r.button.empty() ? tr("OK") : r.button, focus, tint, id + 2);
         } else {
             arrows(y - langY, id, id + 1);
             oval(langX, y, 0, r.value, focus, tint, id + 2);

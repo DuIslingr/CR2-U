@@ -4,7 +4,7 @@ The game's text (its menus, messages, the story) comes from the game's own data,
 release has. These catalogs translate only what the port adds:
 - its own settings (the Options' Display & Graphics list and its Cheats): rows, values and help lines;
 - the first start's setup dialogs;
-- the Vita save import.
+- the Vita / iOS save import.
 
 Display & Graphics > Menu Language picks the language. Auto follows the game's Language option. A first
 start, before any setting exists, uses the system's language. `CR_UI_LANG=<code>` forces one (tests, captures).

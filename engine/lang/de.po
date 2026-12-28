@@ -68,9 +68,9 @@ msgstr "Im Titelbildschirm laden."
 
 #: src/viewer/main.cpp
 msgid ""
-"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+"An import of Vita/iOS saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
 msgstr ""
-"Ein Import von Vita-Spielständen wurde unterbrochen und konnte nur teilweise abgeschlossen werden: Einige Spielstände sind die importierten, die anderen noch die bisherigen. Das Spiel versucht beim nächsten Start, ihn abzuschließen."
+"Ein Import von Vita/iOS-Spielständen wurde unterbrochen und konnte nur teilweise abgeschlossen werden: Einige Spielstände sind die importierten, die anderen noch die bisherigen. Das Spiel versucht beim nächsten Start, ihn abzuschließen."
 
 #: src/viewer/main.cpp
 msgid ""
@@ -1070,14 +1070,18 @@ msgstr ""
 "Am Controller bestätigt ○ (die rechte Taste), × (die untere) geht zurück – wie auf der Vita"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita Saves"
-msgstr "Vita-Saves importieren"
+msgid "Import Vita/iOS Saves"
+msgstr "Vita/iOS-Saves importieren"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"Import your decrypted Vita saves (docs/VITA_SAVES.md) - or press I in the options"
+"Import your decrypted Vita/iOS saves (docs/VITA_SAVES.md) - or press I in the options"
 msgstr ""
-"Deine entschlüsselten Vita-Spielstände importieren (docs/VITA_SAVES.md) – oder in den Optionen I drücken"
+"Deine entschlüsselten Vita/iOS-Spielstände importieren (docs/VITA_SAVES.md) – oder in den Optionen I drücken"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import"
+msgstr "Importieren"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

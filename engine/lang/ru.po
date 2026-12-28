@@ -69,9 +69,9 @@ msgstr "Загрузите сохранение с главного экрана
 
 #: src/viewer/main.cpp
 msgid ""
-"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+"An import of Vita/iOS saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
 msgstr ""
-"Импорт сохранений Vita был прерван и завершён лишь частично: часть сохранений уже импортирована, остальные остались прежними. Игра попробует завершить его при следующем запуске."
+"Импорт сохранений Vita/iOS был прерван и завершён лишь частично: часть сохранений уже импортирована, остальные остались прежними. Игра попробует завершить его при следующем запуске."
 
 #: src/viewer/main.cpp
 msgid ""
@@ -1054,14 +1054,18 @@ msgstr ""
 "На контроллере ○ (правая кнопка) – подтвердить, × (нижняя) – назад, как на Vita"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita Saves"
-msgstr "Импорт сохранений Vita"
+msgid "Import Vita/iOS Saves"
+msgstr "Импорт сохранений Vita/iOS"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"Import your decrypted Vita saves (docs/VITA_SAVES.md) - or press I in the options"
+"Import your decrypted Vita/iOS saves (docs/VITA_SAVES.md) - or press I in the options"
 msgstr ""
-"Импортировать расшифрованные сохранения Vita (docs/VITA_SAVES.md) – или нажмите I в настройках"
+"Импортировать расшифрованные сохранения Vita/iOS (docs/VITA_SAVES.md) – или нажмите I в настройках"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import"
+msgstr "Импорт"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

@@ -1556,11 +1556,13 @@ void Viewer::saveImportAnswer(bool yes) {
     if (finished) {
         systemRead = systemFound = false;
         systemFlags.clear();
+        applySystem(); // (the import's, now: what is held would be written over it as the options next close)
         optionsOpen = optionsAsk = campOpen = false;
+        optionsWasOpen = false; // (closed by the import, not left: nothing to write)
         startTitle();
     }
 }
-// The Options: CR2-U's pages (drawSettings - the game's own page replaced), Import Vita Saves' windows over them
+// The Options: CR2-U's pages (drawSettings - the game's own page replaced), Import Vita/iOS Saves' windows over them
 void Viewer::drawOptions(const Mat4& view, const Mat4& proj, int w, int h) {
     drawSettings(view, w, h);
     if (saveImport.state == vitaimport::Session::Confirm || saveImport.state == vitaimport::Session::Result) {
@@ -2061,20 +2063,30 @@ void Viewer::drawAsk(const std::string& message, float t, const Mat4& view, int 
     poseUi(ch, buttons, t);
     drawFigure(ch.fig, view.data());
     for (int n : {11, 12}) {
-        if (notice && n == 12) continue;
+        if (notice && n == 11) continue; // (its one button in No's place, by the window)
         char jn[32];
         std::snprintf(jn, sizeof jn, titleStyle ? "call_circleBtn_fr%d" : "call_cBtn_fr%d", n);
         if (!uiJoint(ch, jn, x, y)) continue;
         UiFig& c = uiFig("circlebtn_fr");
         c.fig.place = cr2::Mat34();
         c.fig.place.m[3] = x, c.fig.place.m[7] = y;
-        poseUi(c, "circlebtn_fr", float(notice ? 0 : n) / 20.0f);
+        poseUi(c, "circlebtn_fr", float(notice ? 11 : n) / 20.0f);
         if (!titleStyle && !notice && !buttonLook) litLook(c, askLit(n == 12)); // (BattleYNChoice's focus)
-        else focusLook(c, n == 11 ? yes : no);
+        else focusLook(c, n == 11 || notice ? yes : no);
+        auto wordShown = [&](bool on) { // (a notice's OK: Yes's button, ring and tick, without its word)
+            for (ViewMesh& vm : c.fig.meshes)
+                if (vm.source.material < c.materials.size() && c.materials[vm.source.material] == "MTR_name") vm.hidden = !on;
+        };
+        if (notice) wordShown(false);
         drawFigure(c.fig, view.data());
-        if (notice) drawUiText("OK", 26, x, y, w, h, false);
+        if (notice) {
+            wordShown(true); // (the figure is every round button's)
+            uiTextTint[0] = 0.93f, uiTextTint[1] = 0.86f, uiTextTint[2] = 0.72f; // (the words' pale gold)
+            drawBorderedText("OK", 30, x + 0.036f, y - 0.006f, w, h, false, 1.0f); // (the plate's middle, right of the ring)
+            uiTextTint[0] = uiTextTint[1] = uiTextTint[2] = 1.0f;
+        }
         float sx, sy, ex, ey;
-        if (uiJoint(c, "tapAreaS01", sx, sy) && uiJoint(c, "tapAreaE01", ex, ey)) tapRects.push_back({n == 11 ? yes : no, sx, sy, ex, ey});
+        if (uiJoint(c, "tapAreaS01", sx, sy) && uiJoint(c, "tapAreaE01", ex, ey)) tapRects.push_back({n == 11 || notice ? yes : no, sx, sy, ex, ey});
     }
 }
 

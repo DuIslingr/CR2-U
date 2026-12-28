@@ -1334,7 +1334,7 @@ int main(int argc, char** argv) {
         // (a capture's, an export's, --explore's or a test's virtual controller's run: logged above, no window)
         const bool quiet = !capture.empty() || exportTextures || exportModels || !exploreDir.empty() || std::getenv("CR2_PAD_SCRIPT");
         const std::string told =
-            std::string(tr("An import of Vita saves was cut short and could only be partly finished: some saves are the imported "
+            std::string(tr("An import of Vita/iOS saves was cut short and could only be partly finished: some saves are the imported "
                            "ones, the others are still the ones from before. The game tries to finish it at the next start.")) +
             (resumed.backup.empty() ? std::string() : "\n\n" + trf("The saves from before the import are in\n{0}", {resumed.backup}));
         if (!quiet) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Chaos Rings II", told.c_str(), nullptr);

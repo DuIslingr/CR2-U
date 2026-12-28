@@ -67,5 +67,5 @@ flags, and `--set <key>=<value>` sets any of them for one run. The details are i
 
 ## Saves
 
-- Vita saves imported, the existing ones backed up first. *(Options > Game > Import Vita Saves, on the title)*
+- Vita and iOS saves imported, the existing ones backed up first. *(Options > Game > Import Vita/iOS Saves, on the title)*
 - The game's own save format read and written. *(command line: `--game-save`, `cr2tool save-import` / `save-export`)*

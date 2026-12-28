@@ -246,6 +246,7 @@ struct Viewer {
         std::function<void(int)> change;
         bool toggle = false; // (On / Off: the game's On and Off buttons; else a value between arrows, or - no value - a button)
         int bar = -1;        // (0 .. 2: the game's volume bar - BGM, Sound Effects, Voiceovers -, optionVolume's, in place of a value)
+        std::string button;  // (a button's own word; empty: "OK")
     };
     // The Options are CR2-U's pages (as CR1-U's and CRO-U's), the game's own page replaced: its settings - the volumes, the
     // language, the quality, Lock Orientation - among the port's, each in its section: Display, Graphics, Sound, Game,

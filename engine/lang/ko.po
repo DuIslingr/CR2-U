@@ -67,9 +67,9 @@ msgstr "타이틀 화면에서 불러오세요."
 
 #: src/viewer/main.cpp
 msgid ""
-"An import of Vita saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
+"An import of Vita/iOS saves was cut short and could only be partly finished: some saves are the imported ones, the others are still the ones from before. The game tries to finish it at the next start."
 msgstr ""
-"Vita 세이브 가져오기가 중단되어 일부만 완료되었습니다. 일부 세이브는 가져온 것이고, 나머지는 이전 세이브 그대로입니다. 다음 실행 시 완료를 다시 시도합니다."
+"Vita/iOS 세이브 가져오기가 중단되어 일부만 완료되었습니다. 일부 세이브는 가져온 것이고, 나머지는 이전 세이브 그대로입니다. 다음 실행 시 완료를 다시 시도합니다."
 
 #: src/viewer/main.cpp
 msgid ""
@@ -1022,13 +1022,17 @@ msgid ""
 msgstr "컨트롤러의 ○(오른쪽 버튼)로 결정, ×(아래 버튼)로 돌아가기. Vita와 같음"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita Saves"
-msgstr "Vita 세이브 가져오기"
+msgid "Import Vita/iOS Saves"
+msgstr "Vita/iOS 세이브 가져오기"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
-"Import your decrypted Vita saves (docs/VITA_SAVES.md) - or press I in the options"
-msgstr "복호화한 Vita 세이브 가져오기(docs/VITA_SAVES.md). 옵션에서 I 키로도 가능"
+"Import your decrypted Vita/iOS saves (docs/VITA_SAVES.md) - or press I in the options"
+msgstr "복호화한 Vita/iOS 세이브 가져오기(docs/VITA_SAVES.md). 옵션에서 I 키로도 가능"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import"
+msgstr "가져오기"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

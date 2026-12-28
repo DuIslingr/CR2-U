@@ -8,7 +8,7 @@ CR2-U plays *Chaos Rings II* (Square Enix / Media.Vision, 2012) from the title s
 Linux, Android and iOS, from your own copy of the Android, iPad or Vita release: no emulator, at any resolution and frame
 rate, with a controller, keyboard, mouse or touch. On top of the original it adds upscalers (FSR 3.1, FSR 4, MetalFX),
 HD texture and model replacements, faster field and battle speeds, cheats, fan translations, its own text in nine
-languages, and Vita save import - the complete list is in [docs/FEATURES.md](docs/FEATURES.md).
+languages, and Vita and iOS save import - the complete list is in [docs/FEATURES.md](docs/FEATURES.md).
 
 > **No game files are included.** The repository and the downloads hold none of the game's art, audio, text, scripts or
 > code, nor anything generated from them; you need your own copy of the game. The source does contain facts read from the
@@ -167,7 +167,7 @@ mouse wheel or a swipe scrolls the rows, on from a page's last row to the next p
 | Language | the game's own: the story's text and voices, its menus (and a [fan translation](#languages-and-fan-translations)) |
 | Menu Language | Auto (the default: the game's Language), English, or one of the [eight translations](#languages-and-fan-translations) of CR2-U's own text |
 | Swap ○ and × | which controller button confirms |
-| Import Vita Saves | on the title screen: see [Saves](#saves) |
+| Import Vita/iOS Saves | on the title screen: see [Saves](#saves) |
 | Defaults | every setting here back to its default (the cheats and the menu language as they are) |
 | Quit Game | closes the game, after asking (desktop) |
 
@@ -294,8 +294,8 @@ Exported textures and models are made from the game's art: keep them, and anythi
 
 CR2-U's save is `save1.txt`, with the continue data in `cont.txt`, in the [user folder](#where-things-are-stored).
 
-**Vita saves:** on the title screen, open Options, then its Game page, and choose **Import Vita Saves** (or press
-**I** in the options). Pick the folder of your decrypted saves. Existing saves are backed up first. Details:
+**Vita and iOS saves:** on the title screen, open Options, then its Game page, and choose **Import Vita/iOS Saves** (or press
+**I** in the options). Pick the folder of your decrypted Vita saves or your iOS saves. Existing saves are backed up first. Details:
 [docs/VITA_SAVES.md](docs/VITA_SAVES.md). The game's own save format can also be read and written: `--game-save game.dat`,
 `cr2tool save-import` / `save-export`.
 

@@ -15,6 +15,7 @@
 #include <vk/ffx_api_vk.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 
@@ -73,7 +74,7 @@ void Fsr4::setSearchDirs(std::vector<std::string> dirs) { searchDirs() = std::mo
 std::string Fsr4::found() {
     if (!kPlatform) return {};
     std::error_code ec;
-    // (the first folder with every file - the library, the SDK's two DLLs, the driver's - else the first
+    // (the first folder with every file - the library and the SDK's two DLLs - else the first
     // with the library and the loader alone: init then says which part is missing. An incomplete folder
     // earlier in the order no longer hides a complete one after it.)
     std::string partial;
@@ -84,7 +85,7 @@ std::string Fsr4::found() {
         if (!has(kLibrary) || !has("amd_fidelityfx_loader_vk.dll")) continue;
         std::string s = dir.string();
         if (s.back() != '/' && s.back() != '\\') s += '/';
-        if (has("amd_fidelityfx_upscaler_vk.dll") && has("amdvkffx64.dll")) return s;
+        if (has("amd_fidelityfx_upscaler_vk.dll")) return s;
         if (partial.empty()) partial = s;
     }
     return partial;
@@ -122,6 +123,22 @@ void Fsr4::deviceRequirements(VkPhysicalDevice gpu, std::vector<const char*>& ex
     const bool derivatives = has(VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME), coherent = has(VK_AMD_DEVICE_COHERENT_MEMORY_EXTENSION_NAME);
     if (derivatives) derivatives_.pNext = s13.pNext, s13.pNext = &derivatives_;
     if (coherent) coherent_.pNext = s13.pNext, s13.pNext = &coherent_;
+    // (the cooperative-matrix and float8 features too, where the GPU has them: AMD's probe enables every feature,
+    // and FSR 4's shaders may declare them - a module using one the device didn't enable is invalid)
+    coopMatrix_ = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};
+    const bool coopMatrix = has(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
+    if (coopMatrix) coopMatrix_.pNext = s13.pNext, s13.pNext = &coopMatrix_;
+#ifdef VK_EXT_shader_float8
+    float8_ = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT8_FEATURES_EXT};
+    const bool float8 = has(VK_EXT_SHADER_FLOAT8_EXTENSION_NAME);
+    if (float8) float8_.pNext = s13.pNext, s13.pNext = &float8_;
+#endif
+#ifdef VK_EXT_cooperative_matrix_maintenance1
+    // (and the matrix conversions those shaders make: ffx-vk-linux declares them as this extension's - init)
+    coopMaintenance_ = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_MAINTENANCE_1_FEATURES_EXT};
+    const bool coopMaintenance = coopMatrix && has(VK_EXT_COOPERATIVE_MATRIX_MAINTENANCE_1_EXTENSION_NAME);
+    if (coopMaintenance) coopMaintenance_.pNext = s13.pNext, s13.pNext = &coopMaintenance_;
+#endif
     vkGetPhysicalDeviceFeatures2(gpu, &s2);
     const VkBool32 robust = f2.features.robustBufferAccess; // (as the game had it: a cost on its own)
     f2.features = s2.features;
@@ -135,6 +152,21 @@ void Fsr4::deviceRequirements(VkPhysicalDevice gpu, std::vector<const char*>& ex
     derivatives_.pNext = coherent_.pNext = nullptr;
     if (derivatives) derivatives_.pNext = f13.pNext, f13.pNext = &derivatives_, ext.push_back(VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME);
     if (coherent) coherent_.pNext = f13.pNext, f13.pNext = &coherent_, ext.push_back(VK_AMD_DEVICE_COHERENT_MEMORY_EXTENSION_NAME);
+    coopMatrix_.pNext = nullptr;
+    if (coopMatrix && coopMatrix_.cooperativeMatrix)
+        coopMatrix_.pNext = f13.pNext, f13.pNext = &coopMatrix_, ext.push_back(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
+#ifdef VK_EXT_shader_float8
+    float8_.pNext = nullptr;
+    if (float8 && float8_.shaderFloat8)
+        float8_.pNext = f13.pNext, f13.pNext = &float8_, ext.push_back(VK_EXT_SHADER_FLOAT8_EXTENSION_NAME);
+#endif
+    coopConversions_ = false;
+#ifdef VK_EXT_cooperative_matrix_maintenance1
+    coopMaintenance_.pNext = nullptr;
+    if (coopMaintenance && coopMatrix_.cooperativeMatrix && coopMaintenance_.cooperativeMatrixConversions)
+        coopMaintenance_.pNext = f13.pNext, f13.pNext = &coopMaintenance_, coopConversions_ = true,
+        ext.push_back(VK_EXT_COOPERATIVE_MATRIX_MAINTENANCE_1_EXTENSION_NAME);
+#endif
     wanted_ = true;
 }
 
@@ -150,6 +182,9 @@ bool Fsr4::init(VkInstance, VkPhysicalDevice gpu, VkDevice device) {
         return false;
     }
 #ifndef _WIN32
+    // (RX 9000: AMD's shaders declare NVIDIA's extension for their matrix conversions, which RADV lacks; ffx-vk-linux
+    // declares the EXT one instead when told the device has it on - read at the first context, the player's own value kept)
+    if (coopConversions_) setenv("FFXVK_COOPMAT_MAINTENANCE1", "1", 0);
     { // ffx-vk-linux: AMD's DLLs mapped from the same folder
         auto load = reinterpret_cast<int (*)(const char*)>(SDL_LoadFunction(static_cast<SDL_SharedObject*>(lib_), "ffxvkLoad"));
         auto why = reinterpret_cast<const char* (*)()>(SDL_LoadFunction(static_cast<SDL_SharedObject*>(lib_), "ffxvkError"));
@@ -185,7 +220,11 @@ bool Fsr4::init(VkInstance, VkPhysicalDevice gpu, VkDevice device) {
     version_ = pv.versionName ? pv.versionName : std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(patch);
     destroyContext();
     if (r != FFX_API_RETURN_OK || major < 4) {
-        problem_ = "FSR 4 isn't offered here (AMD's SDK gives " + version_ + "): the driver's amdvkffx64.dll (AMD Software 26.10.1 or later) goes beside the SDK DLLs in " + dir_;
+        problem_ = "FSR 4 isn't offered here (AMD's SDK gives " + version_ + "): "
+#ifndef _WIN32
+                   "it takes the latest ffx-vk-linux, or "
+#endif
+                   "the driver's amdvkffx64.dll (AMD Software 26.10.1 or later) beside the SDK DLLs in " + dir_;
         SDL_Log("%s", problem_.c_str());
         return false;
     }

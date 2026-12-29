@@ -171,16 +171,12 @@ mouse wheel or a swipe scrolls the rows, on from a page's last row to the next p
 | Defaults | every setting here back to its default (the cheats and the menu language as they are) |
 | Quit Game | closes the game, after asking (desktop) |
 
-**FSR 4** (AMD RX 6000 or later, on Linux and Windows) needs AMD's own files, which can't be included. Put these in `fsr4/`
-in the game folder (its `README.txt` has the links):
+**FSR 4** (AMD RX 6000 or later) comes with the Linux and Windows downloads, in the `fsr4/` folder: AMD's own files from its
+[FSR SDK 2.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0), and on Linux
+[ffx-vk-linux](https://github.com/DuIslingr/ffx-vk-linux), which runs them natively, without Wine. `amdvkffx64.dll` from AMD's
+Windows driver package can go there too; the folder's `README.txt` says when.
 
-- `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` from AMD's
-  [FSR SDK 2.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0) (`Kits/FidelityFX/signedbin/`)
-- `amdvkffx64.dll` from the AMD Software: Adrenalin Edition 26.10.1 (or later) driver package
-- on Linux also `libffx_vk_linux.so` from [ffx-vk-linux](https://github.com/DuIslingr/ffx-vk-linux), which runs AMD's DLLs
-  natively, without Wine
-
-Without them the option shows "(n/a)" with the reason, and FSR 3.1 is used. `CR2_FSR4_DIR` points elsewhere.
+Where FSR 4 can't run, the option shows "(n/a)" with the reason, and FSR 3.1 is used. `CR2_FSR4_DIR` points elsewhere.
 
 **DLSS** isn't in the release builds: NVIDIA's library can't ship with GPL code. You can build it yourself (see
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#dlss)).

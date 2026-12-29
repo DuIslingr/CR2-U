@@ -1,4 +1,4 @@
-# CR2-U v0.8.2
+# CR2-U v0.8.3
 
 Saves from the iPhone / iPad game, save import on Android, and two display fixes.
 Everything in v0.7.0's - v0.8.1's notes still applies.
@@ -12,6 +12,11 @@ Everything in v0.7.0's - v0.8.1's notes still applies.
 - **Importing saves on Android:** Android can't pick a folder here, so the import now asks for a `.zip`, `.7z`
   or `.rar` of your save folder (the button says *Choose Archive*). The Android
   file picker hasn't been tried on a real phone yet; reports are welcome.
+- **FSR 4 is included:** the Linux and Windows downloads now come with AMD's FSR 4.1.2 files, so an AMD RX 6000
+  or later can use it straight away: **Options > Graphics > Upscaler > FSR 4**. The Windows driver file it used to
+  need is now optional. It is tested on Linux with an RX 7900 XTX.
+- **FSR 4 on the RX 9000 series, on Linux:** the game now turns on what these cards need and includes the fix for
+  their shaders. It hasn't been tried in this game on one of these cards yet; reports are welcome.
 
 ## Fixed
 
@@ -55,7 +60,7 @@ The README's "What you need" section lists which releases of the game work and w
 
 ## Good to know
 
-- **Android, updating:** v0.8.2 installs over v0.8.1, v0.8.0, v0.7.5, v0.7.4, v0.7.3, v0.7.2, v0.7.1, v0.7.0 and v0.5.0, keeping your game files and saves.
+- **Android, updating:** v0.8.3 installs over v0.8.1, v0.8.0, v0.7.5, v0.7.4, v0.7.3, v0.7.2, v0.7.1, v0.7.0 and v0.5.0, keeping your game files and saves.
 - **No game data is included.** You need your own copy; the port reads it at run time.
 - **Tested on:** Linux (played), Windows (under Wine). The macOS, Android and iOS builds are made
   by CI. Reports are welcome.

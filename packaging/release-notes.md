@@ -1,28 +1,27 @@
-# CR2-U v0.8.1
+# CR2-U v0.8.2
 
-Fixes for the rest of the Android reports in #12 and #17, and the Options as pages with the cheats on their own.
-Everything in v0.7.0's - v0.8.0's notes still applies ([v0.8.0's full fix list](https://github.com/DuIslingr/CR2-U/blob/v0.8.0/docs/FIXES_0.8.0.md)).
+Saves from the iPhone / iPad game, save import on Android, and two display fixes.
+Everything in v0.7.0's - v0.8.1's notes still applies.
 
 ## New
 
-- **Options as pages:** the Options (on the title, at camp and in battle) are now pages in the game's own style -
-  Display, Graphics, Sound, Game and Cheats. The game's own settings are rows on them: Quality on Graphics, the BGM,
-  Sound Effects and Voiceovers volumes on the game's bars on Sound, Language on Game, Lock Orientation on Display
-  (phones). The arrows beside the page's name, L / R or Tab / Shift+Tab turn the pages, and the wheel or a swipe
-  scrolls on across them. This replaces the game's single settings page.
-- **Cheats page:** Field Speed and Battle Speed (2x to 5x) are now on the Cheats page with the cheats, instead of
-  among the display settings where they were hard to find (#12).
-- **Android Back asks first:** on the field and the title, Back asks "Quit the game?" with No in focus, as Esc does
-  on the desktop. Before, it did nothing there and the game could only be left from the system (#17).
+- **Saves from the iPhone / iPad game:** **Import Vita/iOS Saves**, on the Options' Game page from the title, now takes the iOS game's own
+  save files (`system.dat`, `game.dat`, `cont.dat`) as well as the Vita's. Your current saves are backed up first.
+  [docs/VITA_SAVES.md](https://github.com/DuIslingr/CR2-U/blob/platforms/docs/VITA_SAVES.md#ios-saves) says which
+  files to copy.
+- **Importing saves on Android:** Android can't pick a folder here, so the import now asks for a `.zip`, `.7z`
+  or `.rar` of your save folder (the button says *Choose Archive*). The Android
+  file picker hasn't been tried on a real phone yet; reports are welcome.
 
 ## Fixed
 
-- **Cutscenes:** characters faded into their next motion over seconds instead of a fraction of one (the game's value
-  was read in the wrong unit). At the start of the game Orlando slid through the forest in his standing pose
-  instead of running, and in the sacrifice scene Marie stood with her arms straight out (#12). Every cutscene's
-  motions now change as quickly as in the original.
-- **Camp and save screens:** with one character in the party, their status card was cut off at the left edge of the
-  screen; only a few numbers and the bars' ends showed. The card is now drawn whole, as in the original (#12).
+- **After an Advent in battle, the status windows come back.** In the battle that teaches you Advents (the first
+  Gale Roar, in the snow area) they stayed hidden, and so did the result window, which waited unseen for a tap: it
+  looked like a load of two or three minutes (#12).
+- **Text during cinematics:** on phones with gesture areas at the top and bottom, the text band was taller than the
+  original's. It is a fifth of the screen's height again (#13).
+- **Imported settings are kept:** closing the Options after an import no longer writes the old settings over them.
+- The import row's button says what it does, and its result box has a whole OK button.
 
 ## Downloads
 
@@ -56,7 +55,7 @@ The README's "What you need" section lists which releases of the game work and w
 
 ## Good to know
 
-- **Android, updating:** v0.8.1 installs over v0.8.0, v0.7.5, v0.7.4, v0.7.3, v0.7.2, v0.7.1, v0.7.0 and v0.5.0, keeping your game files and saves.
+- **Android, updating:** v0.8.2 installs over v0.8.1, v0.8.0, v0.7.5, v0.7.4, v0.7.3, v0.7.2, v0.7.1, v0.7.0 and v0.5.0, keeping your game files and saves.
 - **No game data is included.** You need your own copy; the port reads it at run time.
 - **Tested on:** Linux (played), Windows (under Wine). The macOS, Android and iOS builds are made
   by CI. Reports are welcome.

@@ -50,6 +50,10 @@ msgid "Import failed: {0}"
 msgstr "匯入失敗：{0}"
 
 #: src/platform/vita_import_ui.hpp
+msgid "Cannot open the file picker: {0}"
+msgstr "無法開啟檔案選擇器：{0}"
+
+#: src/platform/vita_import_ui.hpp
 msgid "Cannot open the folder picker: {0}"
 msgstr "無法開啟資料夾選擇器：{0}"
 
@@ -1017,8 +1021,13 @@ msgid ""
 msgstr "手把的○（右側按鍵）確認，×（下方按鍵）返回，與Vita相同"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita/iOS Saves"
-msgstr "匯入Vita/iOS存檔"
+msgid ""
+"Choose a .zip, .7z or .rar of your decrypted Vita/iOS save export. Existing saves will be backed up."
+msgstr "選擇已解密匯出的Vita/iOS存檔的.zip、.7z或.rar壓縮檔。現有存檔將會備份。"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Choose Archive"
+msgstr "選擇壓縮檔"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
@@ -1028,6 +1037,10 @@ msgstr "匯入已解密的Vita/iOS存檔（docs/VITA_SAVES.md），也可在選�
 #: src/viewer/viewer_gfx.cpp
 msgid "Import"
 msgstr "匯入"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import Vita/iOS Saves"
+msgstr "匯入Vita/iOS存檔"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

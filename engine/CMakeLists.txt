@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(CR2U LANGUAGES C CXX)
 # (the iOS bundle's version - numbers alone, as Apple asks: CI passes the tag's)
-set(CR_VERSION "0.8.1" CACHE STRING "The app's version (x.y.z)")
+set(CR_VERSION "0.8.2" CACHE STRING "The app's version (x.y.z)")
 if(WIN32)
     enable_language(RC) # (the .exe's icon: cmake/app-icon.cmake)
 endif()
@@ -373,6 +373,7 @@ set(VIEWER_SOURCES
     src/viewer/viewer_gfx.cpp
     src/viewer/viewer_battle.cpp
     src/viewer/viewer_event.cpp
+    src/platform/vita_import_archive.cpp
     src/viewer/viewer_fan.cpp
     src/viewer/viewer_menus.cpp
     src/viewer/audio.cpp
@@ -507,8 +508,12 @@ endif()
 # In-process save importer tests, with synthetic exports and no game assets.
 if(NOT ANDROID AND NOT IOS)
     enable_testing()
-    add_executable(vita-import-tests tools/vita_import_test.cpp)
+    add_executable(vita-import-tests tools/vita_import_test.cpp src/platform/vita_import_archive.cpp)
     target_link_libraries(vita-import-tests PRIVATE cr2core cr2uitext SDL3::SDL3)
+    if(LibArchive_FOUND) # (an export's archive: Android's import, here its unpacking checked)
+        target_link_libraries(vita-import-tests PRIVATE LibArchive::LibArchive)
+        target_compile_definitions(vita-import-tests PRIVATE CR_HAVE_LIBARCHIVE=1)
+    endif()
     add_test(NAME vita-import COMMAND vita-import-tests)
     # (setup.cpp: the game's own; the trilogy's shared vita/PCSG00457/ - the other ports' parts kept)
     add_executable(vita-shared-tests tools/vita_shared_test.cpp src/viewer/setup.cpp)

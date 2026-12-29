@@ -295,7 +295,8 @@ Exported textures and models are made from the game's art: keep them, and anythi
 CR2-U's save is `save1.txt`, with the continue data in `cont.txt`, in the [user folder](#where-things-are-stored).
 
 **Vita and iOS saves:** on the title screen, open Options, then its Game page, and choose **Import Vita/iOS Saves** (or press
-**I** in the options). Pick the folder of your decrypted Vita saves or your iOS saves. Existing saves are backed up first. Details:
+**I** in the options). Pick the folder of your decrypted Vita saves or your iOS saves - on Android, which can't pick
+folders, a `.zip`, `.7z` or `.rar` of that folder. Existing saves are backed up first. Details:
 [docs/VITA_SAVES.md](docs/VITA_SAVES.md). The game's own save format can also be read and written: `--game-save game.dat`,
 `cr2tool save-import` / `save-export`.
 

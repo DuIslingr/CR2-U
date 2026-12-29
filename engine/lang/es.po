@@ -51,6 +51,10 @@ msgid "Import failed: {0}"
 msgstr "Error al importar: {0}"
 
 #: src/platform/vita_import_ui.hpp
+msgid "Cannot open the file picker: {0}"
+msgstr "No se puede abrir el selector de archivos: {0}"
+
+#: src/platform/vita_import_ui.hpp
 msgid "Cannot open the folder picker: {0}"
 msgstr "No se puede abrir el selector de carpetas: {0}"
 
@@ -1068,8 +1072,14 @@ msgstr ""
 "En el mando, ○ (el botón de la derecha) confirma y × (el de abajo) vuelve, como en la Vita"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita/iOS Saves"
-msgstr "Importar partidas Vita/iOS"
+msgid ""
+"Choose a .zip, .7z or .rar of your decrypted Vita/iOS save export. Existing saves will be backed up."
+msgstr ""
+"Elige la exportación descifrada de las partidas de Vita/iOS en .zip, .7z o .rar. Se hará una copia de seguridad de las existentes."
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Choose Archive"
+msgstr "Elegir archivo"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
@@ -1080,6 +1090,10 @@ msgstr ""
 #: src/viewer/viewer_gfx.cpp
 msgid "Import"
 msgstr "Importar"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import Vita/iOS Saves"
+msgstr "Importar partidas Vita/iOS"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

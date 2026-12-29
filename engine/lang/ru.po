@@ -52,6 +52,10 @@ msgid "Import failed: {0}"
 msgstr "Ошибка импорта: {0}"
 
 #: src/platform/vita_import_ui.hpp
+msgid "Cannot open the file picker: {0}"
+msgstr "Не удалось открыть выбор файла: {0}"
+
+#: src/platform/vita_import_ui.hpp
 msgid "Cannot open the folder picker: {0}"
 msgstr "Не удалось открыть выбор папки: {0}"
 
@@ -1054,8 +1058,14 @@ msgstr ""
 "На контроллере ○ (правая кнопка) – подтвердить, × (нижняя) – назад, как на Vita"
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita/iOS Saves"
-msgstr "Импорт сохранений Vita/iOS"
+msgid ""
+"Choose a .zip, .7z or .rar of your decrypted Vita/iOS save export. Existing saves will be backed up."
+msgstr ""
+"Выберите .zip, .7z или .rar с расшифрованными сохранениями Vita/iOS. Для существующих сохранений будет создана резервная копия."
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Choose Archive"
+msgstr "Выбрать архив"
 
 #: src/viewer/viewer_gfx.cpp
 msgid ""
@@ -1066,6 +1076,10 @@ msgstr ""
 #: src/viewer/viewer_gfx.cpp
 msgid "Import"
 msgstr "Импорт"
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import Vita/iOS Saves"
+msgstr "Импорт сохранений Vita/iOS"
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Defaults"

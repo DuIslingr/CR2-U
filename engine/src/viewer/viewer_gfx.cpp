@@ -557,9 +557,16 @@ auto Viewer::sectionRows(int section) -> std::vector<SettingRow> {
                     s.padSwap ? tr("A controller's × (the bottom button) confirms, ○ (the right one) goes back")
                               : tr("A controller's ○ (the right button) confirms, × (the bottom one) goes back - as on the Vita"),
                     true, [&s](int) { s.padSwap = !s.padSwap; }}); rows.back().toggle = true;
+#ifdef SDL_PLATFORM_ANDROID // (SDL has no folder picker there: the export packed - platform/vita_import_ui.hpp)
+    const char* importHint = tr("Choose a .zip, .7z or .rar of your decrypted Vita/iOS save export. Existing saves will be backed up.");
+    const char* importButton = tr("Choose Archive");
+#else
+    const char* importHint = tr("Import your decrypted Vita/iOS saves (docs/VITA_SAVES.md) - or press I in the options");
+    const char* importButton = tr("Import");
+#endif
     if (titleOptions()) // (the saves: only before a game is loaded - its confirmation over the options)
-        rows.push_back({tr("Import Vita/iOS Saves"), "", tr("Import your decrypted Vita/iOS saves (docs/VITA_SAVES.md) - or press I in the options"), true,
-                        [this](int) { optionTap(3111); }}), rows.back().button = tr("Import");
+        rows.push_back({tr("Import Vita/iOS Saves"), "", importHint, true,
+                        [this](int) { optionTap(3111); }}), rows.back().button = importButton;
     rows.push_back({tr("Defaults"), "", tr("Every setting here back to its default (the cheats and the menu language as they are)"), true, [this, &s](int) {
                         const Settings::Cheats keep = s.cheats;
                         const int fieldSpeed = s.fieldSpeed, battleSpeed = s.battleSpeed; // (the Cheats page's)

@@ -1361,7 +1361,9 @@ void Viewer::optionTap(int id) {
         audio.playSe(0xb4, false);
         optionsCloseAt = uiClock, optionsCloseFrom = uiClock - optionsStart, optionsCloseTicks = 0, optionsCloseTarget = 2;
         break;
-    case 3111: if (titleOptions()) saveImport.begin("cr2", SDL_GetKeyboardFocus()); break;
+    case 3111: // (the profile's folder: an archive picked is unpacked under it)
+        if (titleOptions()) saveImport.begin("cr2", SDL_GetKeyboardFocus(), std::filesystem::path(savePath()).parent_path().u8string());
+        break;
     case 3112: saveImportAnswer(true); break;
     case 3113: case 3114: saveImportAnswer(false); break;
     case 4036: case 4037:

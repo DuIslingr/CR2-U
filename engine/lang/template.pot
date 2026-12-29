@@ -49,6 +49,10 @@ msgid "Import failed: {0}"
 msgstr ""
 
 #: src/platform/vita_import_ui.hpp
+msgid "Cannot open the file picker: {0}"
+msgstr ""
+
+#: src/platform/vita_import_ui.hpp
 msgid "Cannot open the folder picker: {0}"
 msgstr ""
 
@@ -1003,7 +1007,12 @@ msgid ""
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
-msgid "Import Vita/iOS Saves"
+msgid ""
+"Choose a .zip, .7z or .rar of your decrypted Vita/iOS save export. Existing saves will be backed up."
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Choose Archive"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
@@ -1013,6 +1022,10 @@ msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
 msgid "Import"
+msgstr ""
+
+#: src/viewer/viewer_gfx.cpp
+msgid "Import Vita/iOS Saves"
 msgstr ""
 
 #: src/viewer/viewer_gfx.cpp
